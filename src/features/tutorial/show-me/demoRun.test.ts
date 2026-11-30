@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { resetDemoDb } from "../demo/state";
 import {
-  addSampleApplication,
   addSampleConsent,
   addSampleM2MLog,
   agentRunLines,
@@ -14,7 +13,6 @@ import {
   serverInstallLines,
   serverRunLines,
   serverTools,
-  serverVerifyLines,
   serviceRunLines,
   workloadProject,
   workloadRunLines,
@@ -163,33 +161,9 @@ describe("protecting an MCP server (Create application)", () => {
     ]);
   });
 
-  it("verifies with the docs' two checks: the PRM document, then a 401 pointing at it", () => {
-    const text = serverVerifyLines(app, "https://app.authsec.ai").map((l) => l.text).join("\n");
-    expect(text).toContain("curl https://mcp.acme.dev/.well-known/oauth-protected-resource/mcp");
-    expect(text).toContain('"authorization_servers": [\n    "https://app.authsec.ai"\n  ]');
-    expect(text).toContain("HTTP/1.1 401 Unauthorized");
-    expect(text).toContain('WWW-Authenticate: Bearer resource_metadata="https://mcp.acme.dev/.well-known/oauth-protected-resource/mcp"');
-  });
-
   it("runs the server with the docs' uvicorn command and installs the docs' packages", () => {
     expect(serverRunLines(app)[0].text).toBe("uvicorn server:app --host 0.0.0.0 --port 8000");
     expect(serverInstallLines()[0].text).toBe("pip install authsec-sdk fastapi uvicorn python-dotenv mcp");
   });
 
-  it("adds the application as the console has it after the first run: scopes, mapped manifest tools and an empty viewer role", () => {
-    const db = resetDemoDb();
-    const route = addSampleApplication(app);
-    const created = db.applications[0];
-    expect(created.name).toBe("GitHub MCP Server");
-    expect(created.resource_uri).toBe("https://mcp.acme.dev/mcp");
-    expect(route).toBe(`/applications/${created.id}/tools`);
-
-    const tools = db.tools.filter((t) => t.application_id === created.id);
-    expect(tools.map((t) => t.name)).toEqual(["add_no", "multiply_no"]);
-    expect(tools.every((t) => t.inventory_source === "sdk_manifest" && t.scope_ids.length === 1)).toBe(true);
-
-    const viewer = db.roles.find((r) => r.application_id === created.id);
-    expect(viewer).toMatchObject({ name: "viewer", is_default: true, scope_ids: [] });
-    expect(db.scopes.filter((s) => s.application_id === created.id)).toHaveLength(4);
-  });
 });

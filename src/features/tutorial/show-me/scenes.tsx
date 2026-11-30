@@ -2,19 +2,24 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Bot,
+  Boxes,
+  Cloud,
   Check,
   CheckCircle2,
   Clock,
   FileCode2,
   Files,
+  Globe,
   Hourglass,
   KeyRound,
   Loader2,
   Lock,
   MessageSquare,
   Search,
+  Server,
   ShieldCheck,
   UserRound,
+  Workflow,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -620,169 +625,71 @@ export function FlowScene({ nodes, hops, onDone }: { nodes: FlowNode[]; hops: Fl
   );
 }
 
-// ── Protecting an MCP server: map tools, then the three gates ──────────────────
+// ── Deploy (last scene of the server demo) ─────────────────────────────────────
 
-export interface ServerTool {
-  name: string;
-  description: string;
-  scope: string;
-}
-
-/** Scene: the server goes online, and its address has to match AuthSec's Resource URI and the .env. */
+/** Last scene of the server demo: run it anywhere, as long as it's publicly reachable at the Resource URI. */
 export function DeployScene({ ctx, onDone }: SceneProps) {
   const uri = resourceUri(ctx);
-  const rows: Array<[string, string]> = [
-    ["Deployed at", "Your platform, behind HTTPS (or a tunnel while testing)"],
-    ["Resource URI in AuthSec", "Set on the Setup page's Deploy step"],
-    ["AUTHSEC_RESOURCE_URI", "In the server's .env / secret manager"],
+  const places: Array<{ icon: LucideIcon; title: string; detail: string; code?: string }> = [
+    { icon: Boxes, title: "Containers", detail: "Google Cloud Run, AWS App Runner or ECS, Azure Container Apps" },
+    { icon: Cloud, title: "Platforms", detail: "Render, Railway, Fly.io" },
+    { icon: Workflow, title: "Kubernetes", detail: "A Deployment and Service, with an Ingress that terminates HTTPS" },
+    { icon: Server, title: "Your own server", detail: "A VM behind nginx or Caddy with a TLS certificate" },
+    { icon: Globe, title: "Just testing?", detail: "Expose your laptop with a tunnel and use the https address it gives you", code: "ngrok http 8000" },
   ];
-  const n = useTicker(rows.length + 1, 1100, onDone);
+  const needs: Array<[string, ReactNode]> = [
+    ["Public HTTPS at the Resource URI", <span key="u" className="font-mono">{uri}</span>],
+    ["Its settings as secrets", "The AUTHSEC_* values in the platform's secret manager, not baked into the image"],
+    ["A way out to AuthSec", "It fetches signing keys, checks tokens and publishes its tools there"],
+  ];
+  const n = useTicker(places.length + needs.length, 550, onDone);
   return (
-    <div className="flex h-full flex-col justify-center gap-4 overflow-auto rounded-xl border border-(--color-border-subtle) p-4 sm:p-6">
+    <div className="flex h-full flex-col gap-4 overflow-auto rounded-xl border border-(--color-border-subtle) p-4 sm:p-6">
       <div>
-        <p className="text-[15px] font-semibold text-(--color-text)">Put {appName(ctx)} online</p>
+        <p className="text-[16px] font-semibold text-(--color-text)">Deploy it anywhere, so it&apos;s reachable publicly</p>
         <p className="mt-1 text-[13px] text-(--color-text-muted)">
-          Tokens are issued for one exact address. These three have to be the same, scheme, host and path, or every call fails with invalid_audience.
+          AI clients reach {appName(ctx)} over the internet, so it needs a public HTTPS address. Where you run it is up to you.
         </p>
       </div>
-      <ol className="grid gap-2">
-        {rows.map(([title, where], i) => (
-          <li
-            key={title}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {places.map((p, i) => (
+          <div
+            key={p.title}
             className={cn(
-              "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-3 transition-all duration-300",
-              n > i ? "border-(--color-primary) bg-(--color-primary-soft) opacity-100" : "border-(--color-border-subtle) opacity-40",
+              "rounded-lg border border-(--color-border-subtle) px-3 py-3 transition-all duration-300",
+              n > i ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
             )}
           >
-            <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold", n > i ? "bg-(--color-primary) text-white" : "bg-(--color-surface-subtle) text-(--color-text-muted)")}>
-              {n > i ? <Check className="size-3.5" /> : i + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-medium text-(--color-text)">{title}</span>
-              <span className="block text-[12px] text-(--color-text-muted)">{where}</span>
-            </span>
-            <span className="ml-auto max-w-full truncate font-mono text-[12.5px] text-(--color-text)">{uri}</span>
-          </li>
-        ))}
-      </ol>
-      <p className={cn("flex items-center gap-1.5 text-[13px] font-medium transition-opacity duration-300", n > rows.length ? "text-(--color-success-text) opacity-100" : "opacity-0")}>
-        <CheckCircle2 className="size-4" /> All three match. Clients can now find AuthSec through this server.
-      </p>
-    </div>
-  );
-}
-
-/** Scene: the application's Tools tab, where the manifest's tools get their scopes. */
-export function ToolsScene({ ctx, tools, onDone }: SceneProps & { tools: ServerTool[] }) {
-  // Beat 1: the tools arrive from the manifest. Then each suggestion is applied in turn.
-  const beat = useTicker(tools.length + 1, 1300, onDone);
-  return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-(--color-border-subtle) bg-(--color-surface-raised)">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border-subtle) px-4 py-3">
-        <div>
-          <p className="text-[13px] font-semibold text-(--color-text)">{appName(ctx)} · Tools</p>
-          <p className="text-[12px] text-(--color-text-muted)">From the SDK&apos;s manifest. A tool with no scope is blocked for everyone until you map it.</p>
-        </div>
-        <span className="rounded-full bg-(--color-surface-subtle) px-2.5 py-1 text-[11px] font-medium text-(--color-text-muted)">source: sdk_manifest</span>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full text-left text-[13px]">
-          <thead className="text-[11px] tracking-wide text-(--color-text-muted) uppercase">
-            <tr className="border-b border-(--color-border-subtle)">
-              <th className="px-4 py-2 font-semibold">Tool</th>
-              <th className="px-4 py-2 font-semibold">Suggested by the SDK</th>
-              <th className="px-4 py-2 font-semibold">Required scope</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tools.map((t, i) => {
-              const mapped = beat >= i + 2;
-              return (
-                <tr key={t.name} className={cn("border-b border-(--color-border-subtle) transition-opacity duration-300", beat >= 1 ? "opacity-100" : "opacity-0")}>
-                  <td className="px-4 py-3">
-                    <p className="font-mono text-[12.5px] text-(--color-text)">{t.name}</p>
-                    <p className="text-[12px] text-(--color-text-muted)">{t.description}</p>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-[12px] text-(--color-text-muted)">{t.scope}</td>
-                  <td className="px-4 py-3">
-                    {mapped ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-(--color-success-soft) px-2 py-0.5 font-mono text-[12px] text-(--color-success-text)">
-                        <Check className="size-3" /> {t.scope}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-(--color-warning-soft) px-2 py-0.5 text-[12px] text-(--color-warning-text)">
-                        Unmapped · blocked
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <p className="px-4 py-3 text-[12px] leading-5 text-(--color-text-muted)">
-          Then give a role these scopes on the Roles and Access tabs, and launch. A running server picks up mapping changes within about 30 seconds, with no
-          redeploy.
-        </p>
-      </div>
-    </div>
-  );
-}
-
-interface Gate {
-  request: string;
-  token: string;
-  status: string;
-  result: string;
-  allow: boolean;
-}
-
-/** Scene: the docs' "what you'll have at the end" table, played request by request. */
-export function GatesScene({ tools, onDone }: { tools: ServerTool[]; onDone?: () => void }) {
-  const [read, write] = tools;
-  const gates: Gate[] = [
-    { request: "POST /mcp · tools/list", token: "no token", status: "401", result: "WWW-Authenticate tells the agent where to get a token", allow: false },
-    { request: "POST /mcp · tools/list", token: "bad or revoked token", status: "401", result: "Signature check or live introspection failed", allow: false },
-    { request: `tools/call ${write.name}`, token: `token with ${read.scope}`, status: "403", result: `insufficient_scope: needs ${write.scope}`, allow: false },
-    { request: `tools/call ${read.name} {a: 2, b: 3}`, token: `token with ${read.scope}`, status: "200", result: "Your tool runs and returns 5", allow: true },
-  ];
-  const shown = useTicker(gates.length, 1300, onDone);
-  const checks: Array<[string, string, string]> = [
-    ["1. Token valid?", "JWT signature + live introspection", "401"],
-    ["2. Which tool?", "Parse the tools/call request", "—"],
-    ["3. Scopes sufficient?", "Token's scopes vs. the tool's required scope", "403"],
-  ];
-  return (
-    <div className="flex h-full flex-col gap-3 overflow-auto rounded-xl border border-(--color-border-subtle) p-4">
-      <div className="grid gap-2 sm:grid-cols-3">
-        {checks.map(([title, check, fail]) => (
-          <div key={title} className="rounded-lg border border-(--color-border-subtle) px-3 py-2">
-            <p className="text-[13px] font-semibold text-(--color-text)">{title}</p>
-            <p className="text-[12px] text-(--color-text-muted)">{check}</p>
-            <p className="mt-1 font-mono text-[11.5px] text-(--color-text-muted)">fails with {fail}</p>
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-(--color-text)">
+              <p.icon className="size-4 text-(--color-primary)" /> {p.title}
+            </p>
+            <p className="mt-1 text-[12px] leading-5 text-(--color-text-muted)">{p.detail}</p>
+            {p.code ? <p className="mt-1.5 rounded-md bg-(--color-surface-subtle) px-2 py-1 font-mono text-[12px] text-(--color-text)">{p.code}</p> : null}
           </div>
         ))}
       </div>
-      <ol className="grid gap-2" role="log" aria-live="polite">
-        {gates.slice(0, shown).map((g, i) => (
-          <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--color-border-subtle) px-4 py-2.5">
-            <span
-              className={cn(
-                "rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold",
-                g.allow ? "bg-(--color-success-soft) text-(--color-success-text)" : "bg-(--color-danger-soft) text-(--color-danger-text)",
-              )}
-            >
-              {g.status}
-            </span>
-            <span className="font-mono text-[12.5px] text-(--color-text)">{g.request}</span>
-            <span className="text-[12px] text-(--color-text-muted)">· {g.token}</span>
-            <span className="basis-full text-[12.5px] text-(--color-text-muted) sm:ml-auto sm:basis-auto">{g.result}</span>
-          </li>
-        ))}
-      </ol>
+      <div className="rounded-lg border border-(--color-border-subtle) p-3">
+        <p className="text-[12px] font-semibold tracking-wide text-(--color-text-muted) uppercase">Wherever it runs</p>
+        <ul className="mt-2 space-y-2">
+          {needs.map(([title, detail], i) => {
+            const on = n > places.length + i;
+            return (
+              <li key={title} className={cn("flex items-start gap-2 transition-opacity duration-300", on ? "opacity-100" : "opacity-30")}>
+                <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full", on ? "bg-(--color-success) text-white" : "bg-(--color-surface-subtle)")}>
+                  {on ? <Check className="size-3" /> : null}
+                </span>
+                <span className="min-w-0 text-[13px]">
+                  <span className="font-medium text-(--color-text)">{title}</span>
+                  <span className="block truncate text-[12px] text-(--color-text-muted)">{detail}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       <p className="text-[12px] text-(--color-text-muted)">
-        Your tool code only ran for the last request. You wrote no token parsing, JWKS fetching or scope checks: <span className="font-mono">mount_mcp</span>{" "}
-        did all of it.
+        After you create the application, its Setup page has this same Deploy step, where you can change the URL, and a check that confirms the server is
+        protected.
       </p>
     </div>
   );

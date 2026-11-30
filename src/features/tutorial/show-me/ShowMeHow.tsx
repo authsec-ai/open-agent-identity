@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 
 import { refreshDemoQueries } from "../refresh";
 import {
-  addSampleApplication,
   addSampleConsent,
   addSampleM2MLog,
   agentRunLines,
@@ -20,8 +19,6 @@ import {
   SAMPLE_PERSON,
   serverInstallLines,
   serverRunLines,
-  serverTools,
-  serverVerifyLines,
   serviceRunLines,
   workloadRunLines,
   type GrantDuration,
@@ -35,10 +32,8 @@ import {
   EditorScene,
   FinishScene,
   FlowScene,
-  GatesScene,
   RunScene,
   TokenScene,
-  ToolsScene,
   type FlowHop,
   type FlowNode,
 } from "./scenes";
@@ -104,12 +99,7 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
 
   const openInAuthSec = () => {
     setTutorialMode(true);
-    const route =
-      context.kind === "application"
-        ? addSampleApplication(context)
-        : usesConsent
-          ? addSampleConsent(context, duration)
-          : addSampleM2MLog(context);
+    const route = usesConsent ? addSampleConsent(context, duration) : addSampleM2MLog(context);
     refreshDemoQueries(dispatch);
     onClose();
     onLeave?.();
@@ -150,22 +140,13 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
     });
 
     if (context.kind === "application") {
-      // Docs › Protect your MCP server (Python SDK), in its own order.
-      const tools = serverTools(context);
+      // Docs › Protect your MCP server (Python SDK): install, write, configure, run; then deploy it anywhere public.
       return [
         { label: "Install", render: ({ onDone }) => <RunScene ctx={context} lines={serverInstallLines()} emptyProject onDone={onDone} /> },
         { label: "Write server.py", render: ({ onDone }) => <EditorScene ctx={context} typeFile="server.py" onDone={onDone} /> },
         { label: "Add the settings", render: ({ onDone }) => <EditorScene ctx={context} typeFile=".env" onDone={onDone} /> },
         { label: "Run it", render: ({ onDone }) => <RunScene ctx={context} lines={serverRunLines(context)} onDone={onDone} /> },
-        { label: "Deploy it", render: ({ onDone }) => <DeployScene ctx={context} onDone={onDone} /> },
-        { label: "Verify", render: ({ onDone }) => <RunScene ctx={context} lines={serverVerifyLines(context, context.issuer ?? "https://app.authsec.ai")} onDone={onDone} /> },
-        { label: "Map the tools", render: ({ onDone }) => <ToolsScene ctx={context} tools={tools} onDone={onDone} /> },
-        { label: "The three gates", render: ({ onDone }) => <GatesScene tools={tools} onDone={onDone} /> },
-        finish(
-          `That's how ${appName(context)} gets protected`,
-          `The SDK published the server's metadata and tools at startup, the server went online at its Resource URI, the tools got their scopes on the Tools tab, and from then on every call passes the three gates before your code runs. ${appName(context)} and its tools are now in the sample workspace.`,
-          "See it on the Tools tab",
-        ),
+        { label: "Deploy it anywhere", render: ({ onDone }) => <DeployScene ctx={context} onDone={onDone} /> },
       ];
     }
 
