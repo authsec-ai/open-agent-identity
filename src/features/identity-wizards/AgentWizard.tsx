@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WizardShell } from "./components/WizardShell";
-import { CodeTabs } from "./components/CodeTabs";
+import { SampleCode } from "./components/SampleCode";
 import { CredentialField } from "./components/CredentialField";
 import { IDENTITY_DOCS } from "./docs";
 import { snippetsFor } from "./snippets";
@@ -20,7 +20,8 @@ import { snippetsFor } from "./snippets";
 const STEPS = [
   { id: "details", label: "Details" },
   { id: "application", label: "Application" },
-  { id: "connect", label: "Connect" },
+  { id: "connect", label: "Credentials" },
+  { id: "code", label: "Code" },
 ];
 
 /** The SDK's browser_login listens here by default, so local agents work without extra setup. */
@@ -103,9 +104,23 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
 
   const footer =
     step === 2 ? (
-      <Button className="text-[length:var(--text-sm)] text-white" disabled={!savedSecret} onClick={close}>
-        Done
+      <Button
+        className="text-[length:var(--text-sm)] text-white"
+        disabled={!savedSecret}
+        title={!savedSecret ? "Confirm you've stored the client secret first." : undefined}
+        onClick={() => setStep(3)}
+      >
+        Next: sample code
       </Button>
+    ) : step === 3 ? (
+      <>
+        <Button variant="ghost" onClick={() => setStep(2)}>
+          Back
+        </Button>
+        <Button className="text-[length:var(--text-sm)] text-white" onClick={close}>
+          Done
+        </Button>
+      </>
     ) : (
       <>
         {step > 0 ? (
@@ -133,11 +148,13 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
     <WizardShell
       open={open}
       onOpenChange={handleOpenChange}
-      title={step === 2 ? `${name.trim() || "Agent"} is registered` : "Register an AI agent"}
+      title={step >= 2 ? `${name.trim() || "Agent"} is registered` : "Register an AI agent"}
       description={
         step === 2
-          ? "Wire the agent up with these values. Each tab links to its SDK reference."
-          : "An agent acts for a signed-in person. Its tokens carry both identities, so it can never do more than that person may."
+          ? "Save the credentials. Here's what happens the first time the agent calls the application."
+          : step === 3
+            ? "Sample code that signs a person in and calls the application as this agent."
+            : "An agent acts for a signed-in person. Its tokens carry both identities, so it can never do more than that person may."
       }
       steps={STEPS}
       current={step}
@@ -165,7 +182,7 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
       {step === 1 ? (
         <div className="space-y-4">
           <p className="text-[13px] leading-5 text-(--color-text-muted)">
-            Optional. Choose the application the agent will call so the code on the next step is ready to run. The agent never gets a role of its own: each token is limited to what the signed-in person can do.
+            Optional. Choose the application the agent will call so the sample code at the end is ready to run. The agent never gets a role of its own: each token is limited to what the signed-in person can do.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="ag-app">Application</Label>
@@ -231,15 +248,23 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
             </ol>
           </section>
 
-          <section className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-(--color-text)">Wire up the agent</h3>
-            <CodeTabs
-              snippets={snippetsFor("agent", { issuer: registered.issuer, clientId: registered.clientId, clientSecret: registered.clientSecret, mcpUrl: app?.resource_uri, scopes })}
-              sdkDocs={IDENTITY_DOCS.agent.sdk}
-              initial="env"
-            />
-          </section>
         </div>
+      ) : null}
+
+      {step === 3 && registered ? (
+        <SampleCode
+          intro={
+            <>
+              Put these values in the agent&apos;s <span className="font-mono">.env</span>, then use the code for
+              your language. Each tab links to its SDK reference.
+            </>
+          }
+          docsHref={IDENTITY_DOCS.agent.guide}
+          docsLabel="AI agents guide"
+          snippets={snippetsFor("agent", { issuer: registered.issuer, clientId: registered.clientId, clientSecret: registered.clientSecret, mcpUrl: app?.resource_uri, scopes })}
+          sdkDocs={IDENTITY_DOCS.agent.sdk}
+          initial="env"
+        />
       ) : null}
     </WizardShell>
   );
