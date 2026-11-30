@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { cn } from "@/lib/utils";
 import type { SnippetLanguage } from "../docs";
 import type { Snippet } from "../snippets";
@@ -19,10 +19,11 @@ export function CodeTabs({ snippets, sdkDocs, initial }: CodeTabsProps) {
   const [active, setActive] = useState<Snippet["id"]>(initial ?? snippets[0]?.id);
   const current = snippets.find((s) => s.id === active) ?? snippets[0];
   const docsHref = current && current.id in SDK_NAMES ? sdkDocs[current.id as SnippetLanguage] : undefined;
+  const blocks = current?.blocks ?? (current ? [{ title: current.title, language: current.language, code: current.code }] : []);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-(--color-border-subtle)">
-      <div role="tablist" aria-label="Code samples" className="flex overflow-x-auto border-b border-(--color-border-subtle) bg-(--color-surface-subtle)">
+    <div className="space-y-3">
+      <div role="tablist" aria-label="Code samples" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-(--color-border-subtle)">
         {snippets.map((s) => (
           <button
             key={s.id}
@@ -31,9 +32,9 @@ export function CodeTabs({ snippets, sdkDocs, initial }: CodeTabsProps) {
             aria-selected={s.id === current?.id}
             onClick={() => setActive(s.id)}
             className={cn(
-              "shrink-0 border-b-2 px-3.5 py-2 text-[12px] font-medium transition-colors duration-150",
+              "-mb-px shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors duration-150",
               s.id === current?.id
-                ? "border-(--color-primary) text-(--color-text)"
+                ? "border-(--color-primary) text-(--color-primary)"
                 : "border-transparent text-(--color-text-muted) hover:text-(--color-text)",
             )}
           >
@@ -42,26 +43,17 @@ export function CodeTabs({ snippets, sdkDocs, initial }: CodeTabsProps) {
         ))}
       </div>
       {current ? (
-        <div role="tabpanel">
+        <div role="tabpanel" className="space-y-3">
           {current.unsupported ? (
-            <p className="px-4 py-5 text-[13px] text-(--color-text-muted)">{current.unsupported}</p>
+            <p className="rounded-lg border border-(--color-border-subtle) px-4 py-5 text-[13px] text-(--color-text-muted)">{current.unsupported}</p>
           ) : (
-            <div className="relative">
-              <pre className="max-h-[320px] overflow-auto bg-(--color-surface-raised) p-4 font-mono text-[12px] leading-[18px] text-(--color-text)">
-                <code>{current.code}</code>
-              </pre>
-              <div className="absolute top-2 right-2">
-                <CopyButton text={current.code} variant="outline" label={`Copy ${current.label}`} />
-              </div>
-            </div>
+            blocks.map((b, i) => <CodeBlock key={`${current.id}-${i}`} code={b.code} language={b.language} title={b.title} />)
           )}
           {docsHref ? (
-            <div className="flex items-center justify-end border-t border-(--color-border-subtle) px-3 py-2">
-              <a href={docsHref} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-(--color-primary) hover:underline">
-                {SDK_NAMES[current.id as SnippetLanguage]} reference
-                <ExternalLink className="size-3" />
-              </a>
-            </div>
+            <a href={docsHref} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-(--color-primary) hover:underline">
+              {SDK_NAMES[current.id as SnippetLanguage]} reference
+              <ExternalLink className="size-3" />
+            </a>
           ) : null}
         </div>
       ) : null}

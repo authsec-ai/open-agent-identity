@@ -31,6 +31,7 @@ import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { CodeBlock as SdkCodeBlock } from "@/components/ui/code-block";
 import {
   useRotateResourceServerSecretMutation,
   useUpdateResourceServerMutation,
@@ -306,16 +307,17 @@ export default function ApplicationSetupPage() {
               Install the SDK and wrap your existing MCP handler. Same env
               vars as Step 3 below.
             </p>
-            {sdkContent.snippets.map((snippet) => (
-              <CodeBlock
-                key={snippet.title}
-                title={snippet.title}
-                subtitle=""
-                value={snippet.code}
-                onCopy={() => handleCopy(snippet.code, snippet.title)}
-                compact
-              />
-            ))}
+            {sdkContent.snippets.map((snippet) => {
+              const command = snippet.title === "Install" || snippet.title === "Run";
+              return (
+                <SdkCodeBlock
+                  key={snippet.title}
+                  code={snippet.code}
+                  language={command ? "bash" : language}
+                  title={command ? undefined : snippet.title}
+                />
+              );
+            })}
           </>
         )}
       </SetupStep>

@@ -25,11 +25,14 @@ const SDK_DOCS: Record<SnippetLanguage, string> = {
   python: `${DOCS_BASE}/sdk/python/protect-mcp-server`,
 };
 
-const LANGS: Array<{ id: IntegrationLanguage; label: string; comment: string }> = [
-  { id: "go", label: "Go", comment: "//" },
-  { id: "typescript", label: "TypeScript", comment: "//" },
-  { id: "python", label: "Python", comment: "#" },
+const LANGS: Array<{ id: IntegrationLanguage; label: string }> = [
+  { id: "go", label: "Go" },
+  { id: "typescript", label: "TypeScript" },
+  { id: "python", label: "Python" },
 ];
+
+/** Snippets titled like this are terminal commands; the rest are files. */
+const COMMANDS = new Set(["Install", "Run"]);
 
 const FLOW = [
   <>An AI client such as Claude, Cursor or VS Code calls your MCP server at its <b>Resource URI</b>.</>,
@@ -75,13 +78,15 @@ function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePrevi
     scopes_supported: scopes,
   } as ResourceServer;
 
-  const code: Snippet[] = LANGS.map(({ id, label, comment }) => {
-    const [install, ...rest] = buildSDKContent(id, server).snippets;
-    const code = [`${comment} Install: ${install.code}`, ...rest.map((s) => s.code)].join("\n\n");
-    return { id, label, language: id, code };
+  const code: Snippet[] = LANGS.map(({ id, label }) => {
+    const parts = buildSDKContent(id, server).snippets;
+    const blocks = parts.map((p) =>
+      COMMANDS.has(p.title) ? { language: "bash", code: p.code } : { title: p.title, language: id, code: p.code },
+    );
+    return { id, label, language: id, code: parts.map((p) => p.code).join("\n\n"), blocks };
   });
   // Every sample reads its settings from these variables.
-  const env: Snippet = { id: "env", label: ".env", language: "dotenv", code: buildEnvSnippet(server, null, "dotenv") };
+  const env: Snippet = { id: "env", label: ".env", language: "dotenv", title: ".env", code: buildEnvSnippet(server, null, "dotenv") };
   return [...code, env];
 }
 

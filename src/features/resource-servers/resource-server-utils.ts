@@ -242,9 +242,10 @@ type ResourceServerSDKContent = {
   snippets: IntegrationSnippet[];
 };
 
-// Every template below is the example from docs.authsec.dev/sdk/<lang>, with
-// this application's path and scope names filled in. Keep them in step with
-// the docs: the console is where most people copy this code from.
+// Every template below is the example from docs.authsec.dev/sdk/<lang>, word
+// for word. The only changes are this application's MCP path and, where the
+// docs example names scopes, this application's scope names. Keep them in step
+// with the docs: the console is where most people copy this code from.
 //   Go:         https://docs.authsec.dev/sdk/go/protect-mcp-server
 //   Python:     https://docs.authsec.dev/sdk/python/protect-mcp-server
 //   TypeScript: https://docs.authsec.dev/sdk/typescript (Runtime API)
@@ -276,10 +277,10 @@ package main
 ${GO_IMPORT}
 
 func main() {
-	cfg := authsec.FromEnv() // reads all AUTHSEC_* vars
+	cfg := authsec.FromEnv() // reads all AUTHSEC_* vars from step 2
 
 	// Optional: a hand-curated manifest with suggested scopes. Omit it and the
-	// SDK enumerates your tools automatically at startup.
+	// SDK enumerates your tools automatically at startup (see the note below).
 	cfg.ToolInventoryProvider = func() ([]authsec.ManifestTool, error) {
 		return []authsec.ManifestTool{
 			{
@@ -301,7 +302,6 @@ func main() {
 	if err := authsec.MountMCP(mux, "${mcpPath(server)}", http.HandlerFunc(mcpHandler), cfg); err != nil {
 		log.Fatal(err) // returns an error only on an invalid config
 	}
-
 	log.Printf("listening on :8000 — resource_uri=%s", cfg.ResourceURI)
 	log.Fatal(http.ListenAndServe(":8000", mux))
 }
@@ -380,14 +380,13 @@ app.listen(8080);`;
 const PY_IMPORT = "from authsec_sdk import from_env, mount_mcp, ManifestTool";
 
 const PY_WRAP = (server: ResourceServer) => {
-  const [read, write] = exampleScopes(server);
   return `# server.py
 from fastapi import FastAPI
 from mcp.server.fastmcp import FastMCP
 ${PY_IMPORT}
 from dotenv import load_dotenv
 
-mcp = FastMCP("${server.name}")
+mcp = FastMCP("my-server")
 
 @mcp.tool()
 def add_no(a: float, b: float) -> float:
@@ -407,7 +406,6 @@ def my_tools():
                 "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
                 "required": ["a", "b"],
             },
-            suggested_scopes=["${read}"],
         ),
         ManifestTool(
             name="multiply_no",
@@ -417,7 +415,6 @@ def my_tools():
                 "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
                 "required": ["a", "b"],
             },
-            suggested_scopes=["${write}"],
         ),
     ]
 
@@ -426,9 +423,7 @@ cfg = from_env()                       # reads all AUTHSEC_* env vars
 cfg.tool_inventory_provider = my_tools # explicit manifest for the dashboard
 
 app = FastAPI()
-mount_mcp(app, "${mcpPath(server)}", mcp, cfg)       # ← the entire integration
-
-# Run: uvicorn server:app --host 0.0.0.0 --port 8000`;
+mount_mcp(app, "${mcpPath(server)}", mcp, cfg)       # ← the entire integration`;
 };
 
 export function buildSDKContent(
@@ -481,11 +476,15 @@ export function buildSDKContent(
     snippets: [
       {
         title: "Install",
-        code: "pip install authsec-sdk fastapi uvicorn mcp python-dotenv",
+        code: "pip install authsec-sdk",
       },
       {
         title: "server.py",
         code: PY_WRAP(server),
+      },
+      {
+        title: "Run",
+        code: "uvicorn server:app --host 0.0.0.0 --port 8000",
       },
     ],
   };
