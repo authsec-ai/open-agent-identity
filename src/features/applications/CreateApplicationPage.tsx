@@ -233,14 +233,13 @@ export default function CreateApplicationPage() {
                   </button>
                 </div>
               </div>
+              <ProtectCodePreview
+                name={form.name}
+                resourceUri={`${base}${path || "/mcp"}`}
+                protectedPath={path}
+                scopes={previewScopes}
+              />
             </div>
-
-            <ProtectCodePreview
-              name={form.name}
-              resourceUri={`${base}${path || "/mcp"}`}
-              protectedPath={path}
-              scopes={previewScopes}
-            />
 
             <div className="surface">
               <h2 className="surface-title">Access vocabulary</h2>

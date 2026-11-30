@@ -4,10 +4,12 @@
  * server will run (previewed live from the form), and the docs for each part.
  */
 
-import { BookOpen, Code2, ExternalLink, Workflow } from "lucide-react";
+import { useState } from "react";
+import { BookOpen, ChevronDown, Code2, ExternalLink, Workflow } from "lucide-react";
 
 import type { ResourceServer } from "@/app/api/resourceServersApi";
 import { DOCS, DOCS_BASE } from "@/lib/docs";
+import { cn } from "@/lib/utils";
 
 import { CodeTabs } from "../../identity-wizards/components/CodeTabs";
 import type { SnippetLanguage } from "../../identity-wizards/docs";
@@ -92,29 +94,52 @@ function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePrevi
 
 /** The server-side code, filled in from the form as it is typed. */
 export function ProtectCodePreview(props: CodePreviewProps) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="surface">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="surface-title">
-          <Code2 className="icon-sm" aria-hidden /> The code your server will run
-        </h2>
-        <a
-          href={DOCS.setupApplication}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-[12px] font-medium text-(--color-primary) hover:underline"
-        >
-          Protect it with the SDK
-          <ExternalLink className="size-3" />
-        </a>
-      </div>
-      <p className="surface-sub">
-        The SDK example from the AuthSec docs, filled in with this form's details. The code reads
-        its settings from the <span className="font-mono">.env</span> tab. After you create the
-        application, the Setup step shows the same code with the real ID and one-time
-        introspection secret.
-      </p>
-      <CodeTabs snippets={previewSnippets(props)} sdkDocs={SDK_DOCS} />
+    <div className="mt-4 overflow-hidden rounded-lg border border-(--color-border-subtle)">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-(--color-surface-subtle)"
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-(--color-surface-subtle) text-(--color-primary)">
+            <Code2 className="size-4" aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold text-(--color-text)">
+              {open ? "Hide the code" : "Show the code your server will run"}
+            </span>
+            <span className="block text-[12px] text-(--color-text-muted)">
+              Go, TypeScript and Python, from the AuthSec SDK docs, filled in with this form.
+            </span>
+          </span>
+        </span>
+        <ChevronDown
+          className={cn("size-4 shrink-0 text-(--color-text-muted) transition-transform duration-200", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-(--color-border-subtle) px-4 py-4">
+          <p className="text-[12px] leading-5 text-(--color-text-muted)">
+            The code reads its settings from the <span className="font-mono">.env</span> tab. After you
+            create the application, the Setup step shows the same code with the real ID and one-time
+            introspection secret.{" "}
+            <a
+              href={DOCS.setupApplication}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-(--color-primary) hover:underline"
+            >
+              Protect it with the SDK
+              <ExternalLink className="size-3" />
+            </a>
+          </p>
+          <CodeTabs snippets={previewSnippets(props)} sdkDocs={SDK_DOCS} />
+        </div>
+      ) : null}
     </div>
   );
 }
