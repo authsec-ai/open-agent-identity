@@ -33,6 +33,8 @@ import {
   DEFAULT_FORM,
   type ResourceServerFormState,
 } from "../resource-servers/resource-server-utils";
+import { CreateApplicationDocs, HowProtectionWorks, ProtectCodePreview } from "./components/CreateApplicationGuide";
+import { expandPresetScopes, slugForApp } from "./lib/appScopes";
 
 type FilterKey = "all" | "common" | "domain" | "custom";
 
@@ -92,6 +94,15 @@ export default function CreateApplicationPage() {
   const visiblePresets = useMemo(
     () => (filter === "all" ? presets : presets.filter((p) => p.category === filter)),
     [presets, filter],
+  );
+
+  const previewScopes = useMemo(
+    () =>
+      expandPresetScopes(
+        presets.find((p) => p.id === form.scope_preset_id),
+        slugForApp(form.name) || "my_app",
+      ),
+    [presets, form.scope_preset_id, form.name],
   );
 
   const handleField =
@@ -290,6 +301,13 @@ export default function CreateApplicationPage() {
               </div>
             </div>
 
+            <ProtectCodePreview
+              name={form.name}
+              resourceUri={`${base}${path || "/mcp"}`}
+              protectedPath={path}
+              scopes={previewScopes}
+            />
+
             <div className="create-actions">
               <button className="btn btn-secondary" onClick={() => navigate("/applications")}>
                 Cancel
@@ -320,6 +338,8 @@ export default function CreateApplicationPage() {
                 </span>
               </div>
             </div>
+            <HowProtectionWorks />
+            <CreateApplicationDocs />
           </aside>
         </div>
       </div>
