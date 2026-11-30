@@ -52,6 +52,7 @@ export interface DemoConsent {
   resource_name: string;
   granted_scopes: string[];
   expires_at: string;
+  time_limited?: boolean;
   revoked_at?: string;
   created_at: string;
 }

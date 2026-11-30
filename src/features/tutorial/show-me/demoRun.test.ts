@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { resetDemoDb } from "../demo/state";
+import {
+  addSampleConsent,
+  addSampleM2MLog,
+  agentRunLines,
+  clientDemoContext,
+  customDuration,
+  GRANT_DURATIONS,
+  pythonProject,
+  SAMPLE_PERSON,
+  serviceRunLines,
+  workloadProject,
+  workloadRunLines,
+  type ShowMeContext,
+} from "./demoRun";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+const agent: ShowMeContext = {
+  kind: "agent",
+  name: "Support Copilot",
+  clientId: "nw-support-copilot-1",
+  appName: "Customer Data API",
+  scopes: ["customers:read"],
+  files: pythonProject("print('hi')", "AUTHSEC_ISSUER=x"),
+};
+
+describe("customDuration", () => {
+  it("matches the backend's bounds: 5 minutes to 365 days", () => {
+    expect(customDuration(5, "minutes")?.ms).toBe(5 * MINUTE);
+    expect(customDuration(365, "days")?.ms).toBe(365 * DAY);
+    expect(customDuration(4, "minutes")).toBeNull();
+    expect(customDuration(366, "days")).toBeNull();
+  });
+
+  it("only takes whole numbers above zero", () => {
+    expect(customDuration(0, "hours")).toBeNull();
+    expect(customDuration(-2, "hours")).toBeNull();
+    expect(customDuration(1.5, "hours")).toBeNull();
+    expect(customDuration(Number.NaN, "hours")).toBeNull();
+  });
+
+  it("labels the length in plain words", () => {
+    expect(customDuration(1, "hours")?.label).toBe("1 hour");
+    expect(customDuration(90, "minutes")?.label).toBe("90 minutes");
+  });
+
+  it("offers the same presets as the consent page", () => {
+    expect(GRANT_DURATIONS.map((d) => d.id)).toEqual(["1h", "1d", "7d", "30d"]);
+  });
+});
+
+describe("project files", () => {
+  it("types main.py first and keeps the .env beside it", () => {
+    const files = pythonProject("code", "env");
+    expect(files[0]).toMatchObject({ name: "main.py", language: "python", code: "code" });
+    expect(files.find((f) => f.name === ".env")?.code).toBe("env");
+  });
+
+  it("points a client app's MCP config at the application", () => {
+    const ctx = clientDemoContext("VS Code", "nw-vscode", "GitHub MCP Server", "https://mcp.example.com/mcp");
+    const config = JSON.parse(ctx.files[0].code);
+    expect(ctx.kind).toBe("client");
+    expect(config.servers["github-mcp-server"]).toEqual({ type: "http", url: "https://mcp.example.com/mcp" });
+  });
+
+  it("mounts the SPIRE socket in a workload's deployment", () => {
+    const [deployment] = workloadProject("billing", "spiffe://nw/ns/default/sa/billing", "code");
+    expect(deployment.language).toBe("yaml");
+    expect(deployment.code).toContain("SPIFFE_ENDPOINT_SOCKET");
+    expect(deployment.code).toContain("spiffe://nw/ns/default/sa/billing");
+  });
+});
+
+describe("terminal scripts", () => {
+  it("tell the agent story in the order the backend runs it", () => {
+    const text = agentRunLines(agent).map((l) => l.text);
+    const signIn = text.findIndex((t) => t.includes("signed in"));
+    const approval = text.findIndex((t) => t.includes("waiting for an admin"));
+    const consent = text.findIndex((t) => t.includes("consent screen"));
+    expect(signIn).toBeGreaterThan(-1);
+    expect(approval).toBeGreaterThan(signIn);
+    expect(consent).toBeGreaterThan(approval);
+  });
+
+  it("use the service account's own client ID and scopes", () => {
+    const sa: ShowMeContext = { ...agent, kind: "service_account", scopes: ["repo:read"] };
+    const text = serviceRunLines(sa).map((l) => l.text).join("\n");
+    expect(text).toContain("nw-support-copilot-1");
+    expect(text).toContain("repo:read");
+  });
+
+  it("never mention a client secret for a workload", () => {
+    const wl: ShowMeContext = { ...agent, kind: "workload", spiffeId: "spiffe://nw/ns/a/sa/b" };
+    const text = workloadRunLines(wl).map((l) => l.text).join("\n");
+    expect(text).toContain("spiffe://nw/ns/a/sa/b");
+    expect(text).toContain("no client secret");
+  });
+});
+
+describe("records added to Tutorial mode", () => {
+  beforeEach(() => {
+    resetDemoDb();
+  });
+
+  it("adds a time-limited consent that ends after the chosen length", () => {
+    const db = resetDemoDb();
+    const before = db.consents.length;
+    const started = Date.now();
+    const route = addSampleConsent(agent, GRANT_DURATIONS[0]);
+    const grant = db.consents[0];
+
+    expect(db.consents).toHaveLength(before + 1);
+    expect(grant.client_name).toBe("Support Copilot");
+    expect(grant.time_limited).toBe(true);
+    const ms = new Date(grant.expires_at).getTime() - started;
+    expect(ms).toBeGreaterThanOrEqual(60 * MINUTE - 1000);
+    expect(ms).toBeLessThanOrEqual(60 * MINUTE + 1000);
+    expect(route).toBe(`/applications/${grant.resource_server_id}/consent-grants`);
+    expect(db.endUsers.some((u) => u.id === grant.user_id && u.email === SAMPLE_PERSON.email)).toBe(true);
+  });
+
+  it("records a service account's call as a permitted M2M log", () => {
+    const db = resetDemoDb();
+    const route = addSampleM2MLog({ ...agent, kind: "service_account" });
+    expect(route).toBe("/logs/m2m");
+    expect(db.m2mLogs[0]).toMatchObject({ clientId: "nw-support-copilot-1", subjectType: "service_account", pdpEffect: "permit" });
+  });
+
+  it("records a workload's call under its SPIFFE ID", () => {
+    const db = resetDemoDb();
+    addSampleM2MLog({ ...agent, kind: "workload", spiffeId: "spiffe://nw/ns/a/sa/b" });
+    expect(db.m2mLogs[0]).toMatchObject({ subjectType: "workload", subjectId: "spiffe://nw/ns/a/sa/b" });
+  });
+});

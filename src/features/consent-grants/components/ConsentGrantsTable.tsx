@@ -23,6 +23,30 @@ function shortId(value: string) {
   return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
 }
 
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** "in 3 hours" / "2 days ago", for the time a grant ends. */
+function relative(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(ms)) return "";
+  const abs = Math.abs(ms);
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ["day", 86_400_000],
+    ["hour", 3_600_000],
+    ["minute", 60_000],
+  ];
+  // Switch to a bigger unit only at two of it, so 90 minutes reads "in 90 minutes".
+  const [unit, size] = units.find(([, s]) => abs >= 2 * s) ?? ["minute", 60_000];
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(ms / size), unit);
+}
+
+function isExpired(grant: OAuthConsentGrant): boolean {
+  return !grant.revoked_at && new Date(grant.expires_at).getTime() <= Date.now();
+}
+
 export function ConsentGrantsTable({
   grants,
   isAdmin,
@@ -103,15 +127,36 @@ export function ConsentGrantsTable({
         ),
       },
       {
+        id: "valid",
+        header: "Valid",
+        priority: 3,
+        approxWidth: 230,
+        cell: ({ row }) => {
+          const g = row.original;
+          const ends = isExpired(g) ? (g.time_limited ? "Access ended" : "Remembered until") : g.time_limited ? "Access ends" : "Remembered until";
+          return (
+            <div className="text-xs leading-5">
+              <div className="text-muted-foreground">From {formatWhen(g.created_at)}</div>
+              <div title={formatWhen(g.expires_at)}>
+                <span className="text-muted-foreground">{ends} </span>
+                <span className="font-medium text-foreground">{formatWhen(g.expires_at)}</span>
+                {!g.revoked_at ? <span className="text-muted-foreground"> · {relative(g.expires_at)}</span> : null}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
         id: "status",
         header: "Status",
         priority: 4,
         approxWidth: 150,
-        cell: ({ row }) => (
-          <Badge variant={row.original.revoked_at ? "destructive" : "default"}>
-            {row.original.revoked_at ? "Revoked" : "Active"}
-          </Badge>
-        ),
+        cell: ({ row }) => {
+          const g = row.original;
+          if (g.revoked_at) return <Badge variant="destructive">Revoked</Badge>;
+          if (isExpired(g)) return <Badge variant="secondary">Expired</Badge>;
+          return <Badge variant="default">{g.time_limited ? "Active · time-limited" : "Active"}</Badge>;
+        },
       },
       {
         id: "actions",

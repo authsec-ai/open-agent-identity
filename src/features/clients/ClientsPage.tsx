@@ -8,6 +8,11 @@ import { ConsolePage } from "@/components/console/ConsolePage";
 import { ClientsTable } from "./ClientsTable";
 import type { StatusFilter } from "./ClientsTable";
 import { CreateClientWizard } from "./CreateClientWizard";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
+import { clientDemoContext } from "@/features/tutorial/show-me/demoRun";
+
+/** How an AI app such as VS Code connects to a protected server, with sample values. */
+const SAMPLE_CLIENT = clientDemoContext("VS Code", "nw-vscode-3f1c20");
 
 export function ClientsPage() {
   const { data: clients, refetch } = useListWorkspaceClientsQuery();
@@ -48,14 +53,17 @@ export function ClientsPage() {
         </>
       }
       actions={
-        <Button
-          onClick={() => setWizardOpen(true)}
-          size="sm"
-          className="shrink-0 text-white"
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          Add client
-        </Button>
+        <div className="flex items-center gap-2">
+          <ShowMeHowButton context={SAMPLE_CLIENT} size="sm" />
+          <Button
+            onClick={() => setWizardOpen(true)}
+            size="sm"
+            className="shrink-0 text-white"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add client
+          </Button>
+        </div>
       }
     >
       <ClientsTable

@@ -37,6 +37,8 @@ import {
   usePreRegisterResourceServerClientMutation,
   type PreRegisterResourceServerClientRequest,
 } from "@/app/api/resourceServersApi";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
+import { clientDemoContext } from "@/features/tutorial/show-me/demoRun";
 
 // ─── Wizard steps (canonical WIZARD_STEPS pattern) ───────────────────────────
 
@@ -642,9 +644,15 @@ export function CreateClientWizard({
             {/* Right: next / save / done */}
             <div className="flex items-center gap-2 min-w-[120px] justify-end">
               {createdClientId ? (
-                <Button onClick={handleDone} size="default" className="text-white">
-                  Done
-                </Button>
+                <>
+                  <ShowMeHowButton
+                    context={clientDemoContext(formData.clientName.trim() || "Your client", createdClientId)}
+                    onLeave={handleDone}
+                  />
+                  <Button onClick={handleDone} size="default" className="text-white">
+                    Done
+                  </Button>
+                </>
               ) : currentStepIndex < WIZARD_STEPS.length - 1 ? (
                 <Button
                   onClick={handleNext}
