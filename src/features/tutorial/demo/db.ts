@@ -24,6 +24,7 @@ import {
   type ToolDef,
 } from "./seedData";
 import { buildActivity } from "./activity";
+import type { SampleRunState } from "../sample-app/sampleData";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical";
 
@@ -208,6 +209,8 @@ export interface DemoDb {
   authLogs: AuthLogRow[];
   auditLogs: AuditLogRow[];
   m2mLogs: M2MLogRow[];
+  /** Live state of the provisioned test app's sample run (tokens, calls, notes); absent until it is provisioned. */
+  sampleRun?: SampleRunState;
 }
 
 /** Stable, UUID-shaped ids so links, breadcrumbs and caches treat demo rows like real ones. */
@@ -237,6 +240,8 @@ export const KIND = {
   request: 17,
   domain: 18,
   delegation: 19,
+  /** Rows that belong to the provisioned test app, so they never collide with the seed. */
+  sampleApp: 0xe0,
   created: 0xf0,
 } as const;
 

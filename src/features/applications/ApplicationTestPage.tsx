@@ -19,6 +19,9 @@ import {
   getOAuthBaseUrl,
 } from "@/utils/oauthUtils";
 
+import { SampleRunPanel } from "@/features/tutorial/sample-app/SampleRunPanel";
+import { SAMPLE_APP_ID } from "@/features/tutorial/sample-app/sampleData";
+
 import { useApplicationContext } from "./useApplicationContext";
 import { Surface } from "./components/ApplicationConsole";
 
@@ -487,6 +490,8 @@ export default function ApplicationTestPage() {
           pretending readiness from stored setup state.
         </p>
       </header>
+
+      {tutorialMode && application.id === SAMPLE_APP_ID ? <SampleRunPanel /> : null}
 
       <Surface
         className={cn(
