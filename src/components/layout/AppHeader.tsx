@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ModeToggle } from "../mode-toggle";
-import { TutorialModeToggle } from "../tutorial-mode-toggle";
+// Tutorial mode toggle hidden for now; "Provision test app" opens the sandbox instead.
+// import { TutorialModeToggle } from "../tutorial-mode-toggle";
+import { ProvisionTestAppButton } from "@/features/tutorial/sample-app/ProvisionTestAppButton";
 import { Monitor } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
@@ -121,7 +123,8 @@ export function AppHeader({ onRightSidebarToggle: _onRightSidebarToggle, isRight
 
           {/* Divides search from the theme toggle; with no search there is nothing to divide. */}
 
-          <TutorialModeToggle />
+          {/* <TutorialModeToggle /> */}
+          <ProvisionTestAppButton placement="header" />
 
           {/* Theme toggle */}
           <ModeToggle />

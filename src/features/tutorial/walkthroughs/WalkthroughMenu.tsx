@@ -2,9 +2,12 @@ import { CheckCircle2, Map, Play, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWalkState, walk } from "./model";
 import { WALKTHROUGHS } from "./scenarios";
+import { startWalkthrough } from "./start";
+import { useAppDispatch } from "@/app/hooks";
 
 export function WalkthroughMenu({ className }: { className?: string }) {
   const s = useWalkState();
+  const dispatch = useAppDispatch();
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -41,7 +44,7 @@ export function WalkthroughMenu({ className }: { className?: string }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => (running ? walk.resume() : walk.start(w.id))}
+                    onClick={() => (running ? walk.resume() : startWalkthrough(w.id, dispatch))}
                     className="flex shrink-0 items-center gap-1 rounded-md bg-(--color-primary) px-2.5 py-1 text-[12px] font-medium text-white transition-colors hover:bg-(--color-primary-strong)"
                   >
                     {running ? <Play className="size-3" /> : done ? <RotateCcw className="size-3" /> : <Play className="size-3" />}

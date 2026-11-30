@@ -1,5 +1,6 @@
 import { recordAudit, refreshCounts, demoId, KIND, type DemoDb } from "../demo/db";
 import { blockTitled, css, withText, type Walkthrough } from "./model";
+import { SAMPLE_WALKTHROUGH } from "../sample-app/walkthrough";
 
 const app = (n: number) => demoId(KIND.app, n);
 const GITHUB = app(1);
@@ -35,6 +36,7 @@ function applyJiraSuggestions(db: DemoDb) {
 }
 
 export const WALKTHROUGHS: Walkthrough[] = [
+  SAMPLE_WALKTHROUGH,
   {
     id: "welcome",
     title: "What AuthSec does",

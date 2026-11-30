@@ -29,6 +29,8 @@ import {
   EntityCell,
 } from "@/components/console/iam-console";
 import { TableCard } from "@/theme/components/cards";
+import { Badge } from "@/components/ui/badge";
+import { SAMPLE_APP_ID } from "@/features/tutorial/sample-app/sampleData";
 
 import { DeleteApplicationDialog } from "./components/DeleteApplicationDialog";
 import { computeReadiness, isLaunched } from "./lib/computeReadiness";
@@ -145,6 +147,11 @@ export default function ApplicationsPage() {
                 {glyphTone === "danger" ? <ShieldAlert className="icon" /> : <Server className="icon" />}
               </span>
               <EntityCell label={a.name} detail={a.resource_uri} />
+              {a.id === SAMPLE_APP_ID ? (
+                <Badge variant="outline" className="ml-2 shrink-0">
+                  Sample
+                </Badge>
+              ) : null}
             </div>
           );
         },

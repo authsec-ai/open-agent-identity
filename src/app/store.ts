@@ -26,6 +26,8 @@ import { deviceApi } from "./api/deviceApi"; // Device management (TOTP/CIBA)
 // Import regular slices
 import uiSlice, { setTutorialLevel, setTutorialMode } from "./slices/uiSlice";
 import { resetDemoDb } from "../features/tutorial/demo/state";
+import { provisionSampleApp, takeSampleProvisionRequest } from "../features/tutorial/sample-app/provision";
+import { SAMPLE_WALKTHROUGH_ID } from "../features/tutorial/sample-app/sampleData";
 import { walk } from "../features/tutorial/walkthroughs/model";
 import { readStoredTutorialLevel, readStoredTutorialMode } from "../utils/tutorialModeStorage";
 
@@ -82,8 +84,15 @@ tutorialListener.startListening({
     (current as { ui: { tutorialMode: boolean } }).ui.tutorialMode !==
     (previous as { ui: { tutorialMode: boolean } }).ui.tutorialMode,
   effect: (_action, api) => {
-    if ((api.getState() as { ui: { tutorialMode: boolean } }).ui.tutorialMode) resetDemoDb();
+    const on = (api.getState() as { ui: { tutorialMode: boolean } }).ui.tutorialMode;
+    // "Provision test app" turns Tutorial mode on; the test app goes in after the rebuild.
+    const provisionSample = takeSampleProvisionRequest() && on;
+    if (on) {
+      const db = resetDemoDb();
+      if (provisionSample) provisionSampleApp(db);
+    }
     walk.reset();
+    if (provisionSample) walk.start(SAMPLE_WALKTHROUGH_ID);
     api.dispatch(baseApi.util.resetApiState());
   },
 });

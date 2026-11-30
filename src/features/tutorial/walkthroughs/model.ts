@@ -30,6 +30,8 @@ export interface Walkthrough {
   level: "Beginner" | "Intermediate";
   minutes: number;
   steps: WalkStep[];
+  /** Puts the demo data in the state the walkthrough starts from; runs on every start and restart. */
+  prepare?: (db: DemoDb) => void;
   /** The closing message: the business value of what the person just saw. */
   value: string;
 }

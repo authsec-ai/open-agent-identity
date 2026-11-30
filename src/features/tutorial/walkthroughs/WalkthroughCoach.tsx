@@ -8,6 +8,7 @@ import { demoVersion, getDemoDb, notifyDemoChange, subscribeDemo } from "../demo
 import { refreshDemoQueries } from "../refresh";
 import { useWalkState, walk } from "./model";
 import { WALKTHROUGHS } from "./scenarios";
+import { startWalkthrough } from "./start";
 
 /** Follows the step's target element around the page and draws a ring over it. */
 function Highlight({ find, stepKey, onRect }: { find: () => Element | null; stepKey: string; onRect: (r: DOMRect | null) => void }) {
@@ -43,7 +44,14 @@ function Highlight({ find, stepKey, onRect }: { find: () => Element | null; step
     <div
       aria-hidden
       className="pointer-events-none fixed z-[35] rounded-lg ring-2 ring-(--color-primary) ring-offset-2 ring-offset-transparent transition-all duration-300 ease-out"
-      style={{ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8, boxShadow: "0 0 0 6px color-mix(in srgb, var(--color-primary) 18%, transparent)" }}
+      // The second, page-sized shadow dims everything around the target so the highlighted part stands out.
+      style={{
+        top: rect.top - 4,
+        left: rect.left - 4,
+        width: rect.width + 8,
+        height: rect.height + 8,
+        boxShadow: "0 0 0 6px color-mix(in srgb, var(--color-primary) 30%, transparent), 0 0 0 9999px rgb(15 23 42 / 0.55)",
+      }}
     />
   );
 }
@@ -121,7 +129,7 @@ export function WalkthroughCoach() {
         <h3 className="mt-2 text-[15px] font-semibold">{wt.title}</h3>
         <p className="mt-1.5 text-[13px] leading-5 text-(--color-text-muted)">{wt.value}</p>
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={() => walk.start(wt.id)} className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium hover:bg-(--color-hover)">
+          <button type="button" onClick={() => startWalkthrough(wt.id, dispatch)} className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium hover:bg-(--color-hover)">
             <RotateCcw className="size-3.5" /> Restart
           </button>
           <button type="button" onClick={walk.exit} className="rounded-md bg-(--color-primary) px-3 py-1.5 text-[13px] font-medium text-white hover:bg-(--color-primary-strong)">
@@ -147,6 +155,10 @@ export function WalkthroughCoach() {
   return (
     <>
       {step.target ? <Highlight find={step.target} stepKey={stepKey} onRect={setTargetRect} /> : null}
+      {/* With nothing to frame (or the target not on screen yet), dim the whole page so the coach card stays readable. */}
+      {!step.target || !targetRect ? (
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-[35] bg-[rgb(15_23_42/0.55)] transition-opacity duration-300" />
+      ) : null}
       <div
         role="dialog"
         aria-label={`${wt.title}, step ${s.step + 1} of ${wt.steps.length}`}
@@ -162,7 +174,7 @@ export function WalkthroughCoach() {
             <button type="button" onClick={walk.pause} aria-label="Pause walkthrough" title="Pause" className="grid size-7 place-items-center rounded-md text-(--color-text-muted) hover:bg-(--color-hover)">
               <Pause className="size-3.5" />
             </button>
-            <button type="button" onClick={() => walk.start(wt.id)} aria-label="Restart walkthrough" title="Restart" className="grid size-7 place-items-center rounded-md text-(--color-text-muted) hover:bg-(--color-hover)">
+            <button type="button" onClick={() => startWalkthrough(wt.id, dispatch)} aria-label="Restart walkthrough" title="Restart" className="grid size-7 place-items-center rounded-md text-(--color-text-muted) hover:bg-(--color-hover)">
               <RotateCcw className="size-3.5" />
             </button>
             <button type="button" onClick={walk.exit} aria-label="End walkthrough" title="End" className="grid size-7 place-items-center rounded-md text-(--color-text-muted) hover:bg-(--color-hover)">
