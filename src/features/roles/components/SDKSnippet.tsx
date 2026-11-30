@@ -1,9 +1,7 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Copy, ExternalLink, Check, Code } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
+import { ExternalLink, Code } from "lucide-react";
 import type { RoleFormData } from "../types";
-import { toast } from "@/lib/toast";
 import { DOCS } from "@/lib/docs";
 
 interface SDKSnippetProps {
@@ -12,8 +10,6 @@ interface SDKSnippetProps {
 }
 
 export function SDKSnippet({ roleData, className }: SDKSnippetProps) {
-  const [copied, setCopied] = useState(false);
-
   const generatePythonCode = () => {
     const roleId = roleData.roleId || "NEW_ROLE";
     const grants = roleData.grants.map((grant) => {
@@ -33,17 +29,6 @@ role = rbac.create_role(
 ${grantsStr}
     ]
 )`;
-  };
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(generatePythonCode());
-      setCopied(true);
-      toast.success("Code copied to clipboard");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Failed to copy code");
-    }
   };
 
   const handleDocsClick = () => {
@@ -70,28 +55,7 @@ ${grantsStr}
         </div>
       </CardHeader>
       <CardContent className="pt-0">
-        <div className="relative bg-muted rounded-lg p-6 font-mono text-sm whitespace-pre-wrap text-left shadow-inner border border-border">
-          <code>{generatePythonCode()}</code>
-          <Button
-            onClick={handleCopy}
-            size="lg"
-            className="absolute top-4 right-4 h-10 px-6 font-semibold shadow-md"
-            variant={copied ? "secondary" : "default"}
-            aria-label="Copy snippet"
-          >
-            {copied ? (
-              <>
-                <Check className="h-5 w-5 mr-2" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <Copy className="h-5 w-5 mr-2" />
-                Copy Code
-              </>
-            )}
-          </Button>
-        </div>
+        <CodeBlock language="python" code={generatePythonCode()} />
 
         <div className="flex items-center gap-2 mt-4">
           <span className="font-mono text-xs text-foreground">Role ID:</span>

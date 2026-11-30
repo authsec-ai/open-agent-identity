@@ -1,7 +1,5 @@
-import React, { useState } from "react";
-import { Button } from "../../../components/ui/button";
-import { Copy, ExternalLink } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { ExternalLink } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import { cn } from "../../../lib/utils";
 import type { ExternalServiceFormData } from "../types";
 
@@ -11,8 +9,6 @@ interface SDKSnippetProps {
 }
 
 export function SDKSnippet({ serviceData, className }: SDKSnippetProps) {
-  const [copied, setCopied] = useState(false);
-
   // Generate Python code based on the form data
   const generatePythonCode = () => {
     const providerImport = serviceData.provider
@@ -71,54 +67,21 @@ def connect():
     return clientId || "default client";
   };
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText(generatePythonCode());
-    setCopied(true);
-    toast.success("SDK snippet copied to clipboard");
-
-    setTimeout(() => {
-      setCopied(false);
-    }, 2000);
-  };
-
   const openDocs = () => {
     window.open("https://docs.authsec.dev/getting-started", "_blank");
   };
 
   return (
-    <div className={cn("relative bg-zinc-950 text-zinc-50 rounded-lg overflow-hidden", className)}>
-      <div className="flex items-center justify-between p-3 bg-zinc-900 border-b border-zinc-800">
-        <div className="text-sm font-medium flex items-center gap-2">
-          <div className="h-3 w-3 rounded-full bg-emerald-500"></div>
-          <span>Python SDK</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 text-zinc-400 hover:text-zinc-50 hover:bg-zinc-800"
-            onClick={handleCopyCode}
-          >
-            <Copy className="h-4 w-4 mr-2" />
-            {copied ? "Copied!" : "Copy"}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 text-zinc-400 hover:text-zinc-50 hover:bg-zinc-800"
-            onClick={openDocs}
-          >
-            <ExternalLink className="h-4 w-4 mr-2" />
-            Docs
-          </Button>
-        </div>
-      </div>
-      <div className="p-4 overflow-x-auto-hidden">
-        <pre className="text-sm font-mono">
-          <code>{generatePythonCode()}</code>
-        </pre>
-      </div>
-      <div className="absolute top-0 left-0 w-full h-full pointer-events-none bg-gradient-to-br from-primary/5 to-transparent opacity-50"></div>
+    <div className={cn("space-y-2", className)}>
+      <CodeBlock language="python" code={generatePythonCode()} />
+      <button
+        type="button"
+        onClick={openDocs}
+        className="inline-flex items-center gap-1 text-[12px] font-medium text-(--color-primary) hover:underline"
+      >
+        Python SDK docs
+        <ExternalLink className="size-3" />
+      </button>
     </div>
   );
 }

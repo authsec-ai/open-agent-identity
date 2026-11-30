@@ -18,6 +18,10 @@ export interface Snippet {
   code: string;
   /** Shown instead of code when this SDK doesn't support the identity type. */
   unsupported?: string;
+  /** File name shown in the code block's header. */
+  title?: string;
+  /** Several blocks in order (install, file, run) instead of the single `code`. */
+  blocks?: Array<{ title?: string; language: string; code: string }>;
 }
 
 const or = (value: string | undefined, placeholder: string) => (value && value.trim() ? value : placeholder);
@@ -389,7 +393,7 @@ openssl rsa -in private_key.pem -pubout -out public_key.pem
 
 /** Every snippet for one identity type, in the order the wizard shows them. */
 export function snippetsFor(kind: IdentityKind, c: SnippetContext): Snippet[] {
-  const out: Snippet[] = [{ id: "env", label: ".env", language: "bash", code: envBlock(kind, c) }];
+  const out: Snippet[] = [{ id: "env", label: ".env", language: "dotenv", title: ".env", code: envBlock(kind, c) }];
   if (kind === "kubernetes") out.push({ id: "spire", label: "SPIRE + pod", language: "yaml", code: spireEntry(c.spiffeId) });
   if (kind === "private_key_jwt") out.push({ id: "keys", label: "Keys", language: "bash", code: KEY_GEN });
   out.push({ id: "python", label: "Python", language: "python", code: python(kind, c) });

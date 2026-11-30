@@ -8,6 +8,7 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { DOCS } from "@/lib/docs";
+import { PageDocsLink } from "@/components/console/PageDocsLink";
 import {
   AlertTriangle,
   Check,
@@ -33,6 +34,8 @@ import {
   DEFAULT_FORM,
   type ResourceServerFormState,
 } from "../resource-servers/resource-server-utils";
+import { CreateApplicationDocs, HowProtectionWorks, ProtectCodePreview } from "./components/CreateApplicationGuide";
+import { expandPresetScopes, slugForApp } from "./lib/appScopes";
 
 type FilterKey = "all" | "common" | "domain" | "custom";
 
@@ -94,6 +97,15 @@ export default function CreateApplicationPage() {
     [presets, filter],
   );
 
+  const previewScopes = useMemo(
+    () =>
+      expandPresetScopes(
+        presets.find((p) => p.id === form.scope_preset_id),
+        slugForApp(form.name) || "my_app",
+      ),
+    [presets, form.scope_preset_id, form.name],
+  );
+
   const handleField =
     (key: keyof ResourceServerFormState) => (event: ChangeEvent<HTMLInputElement>) =>
       setForm((prev) => ({ ...prev, [key]: event.target.value }));
@@ -135,9 +147,12 @@ export default function CreateApplicationPage() {
               tool review, access, testing, and launch after creation.
             </p>
           </div>
-          <button className="icon-btn" aria-label="Close" onClick={() => navigate("/applications")}>
-            <X className="icon" />
-          </button>
+          <div className="flex items-center gap-2">
+            <PageDocsLink />
+            <button className="icon-btn" aria-label="Close" onClick={() => navigate("/applications")}>
+              <X className="icon" />
+            </button>
+          </div>
         </div>
 
         <div className="decision-banner">
@@ -156,13 +171,17 @@ export default function CreateApplicationPage() {
         <div className="create-grid">
           <div className="create-main">
             <div className="surface">
-              <h2 className="surface-title">
-                Protected endpoint
-                <span className="help-ic" title="Keep OAuth and client details out of the first decision.">
-                  <HelpCircle className="icon-sm" />
-                </span>
-              </h2>
-              <p className="surface-sub">Keep OAuth and client details out of the first decision.</p>
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h2 className="surface-title" style={{ margin: 0 }}>
+                  Protected endpoint
+                </h2>
+                <ProtectCodePreview
+                  name={form.name}
+                  resourceUri={`${base}${path || "/mcp"}`}
+                  protectedPath={path}
+                  scopes={previewScopes}
+                />
+              </div>
               <div className="field-grid">
                 <div className="field">
                   <label className="field-label" htmlFor="fName">
@@ -320,6 +339,8 @@ export default function CreateApplicationPage() {
                 </span>
               </div>
             </div>
+            <CreateApplicationDocs />
+            <HowProtectionWorks />
           </aside>
         </div>
       </div>

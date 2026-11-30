@@ -16,6 +16,7 @@ import {
   type WorkspaceServiceAccount,
 } from "@/app/api/agentIdentityApi";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -355,7 +356,7 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
               </p>
               <details className="group">
                 <summary className="cursor-pointer text-[13px] font-medium text-(--color-primary)">Don't have a key pair yet?</summary>
-                <pre className="mt-2 overflow-x-auto rounded-md bg-(--color-surface-subtle) p-3 font-mono text-[12px] leading-[18px] text-(--color-text)">{KEY_GEN}</pre>
+                <CodeBlock code={KEY_GEN} language="bash" className="mt-2" />
               </details>
             </div>
           ) : null}

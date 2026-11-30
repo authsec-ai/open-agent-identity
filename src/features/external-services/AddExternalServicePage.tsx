@@ -5,7 +5,8 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Textarea } from "../../components/ui/textarea";
 import { Card, CardContent } from "../../components/ui/card";
-import { ArrowLeft, Copy, Check, Loader2 } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   useCreateExternalServiceMutation,
@@ -51,7 +52,6 @@ export function AddExternalServicePage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createdService, setCreatedService] =
     useState<RawExternalService | null>(null);
-  const [copiedSteps, setCopiedSteps] = useState<Set<string>>(new Set());
 
   // SDK View Mode: If serviceId is present, find the service and show SDK section
   const isSDKViewMode = !!serviceId;
@@ -86,18 +86,6 @@ export function AddExternalServicePage() {
       });
     }
   }, [isSDKViewMode, existingService]);
-
-  const handleCopy = (text: string, stepId: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedSteps((prev) => new Set([...prev, stepId]));
-    setTimeout(() => {
-      setCopiedSteps((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(stepId);
-        return newSet;
-      });
-    }, 2000);
-  };
 
   const getInstallCommand = () => {
     return "pip install authsec-sdk";
@@ -177,50 +165,6 @@ api_key = creds.credentials["api_key"]`;
     }
   };
 
-  // CodeBlock component with slim headers
-  const CodeBlock = ({
-    code,
-    label,
-    onCopy,
-    copied,
-  }: {
-    code: string;
-    label?: string;
-    onCopy?: () => void;
-    copied?: boolean;
-  }) => {
-    return (
-      <div className="border border-border/60 rounded-lg overflow-hidden bg-background/50 backdrop-blur-sm">
-        <div className="flex items-center justify-between border-b border-border/50 bg-muted/40 px-2.5 py-0.5">
-          <span className="text-[11px] font-semibold text-foreground/75">
-            {label}
-          </span>
-          <div className="flex items-center">
-            {onCopy && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-5 w-5 p-0 hover:bg-background/60 text-foreground/60 hover:text-foreground"
-                onClick={onCopy}
-              >
-                {copied ? (
-                  <Check className="h-2.5 w-2.5 text-green-600 dark:text-green-500" />
-                ) : (
-                  <Copy className="h-2.5 w-2.5" />
-                )}
-              </Button>
-            )}
-          </div>
-        </div>
-        <div className="p-3 overflow-x-auto-hidden bg-background/30">
-          <pre className="text-sm font-mono text-foreground/90 whitespace-pre-wrap leading-relaxed">
-            {code}
-          </pre>
-        </div>
-      </div>
-    );
-  };
-
   if (createdService) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
@@ -263,12 +207,7 @@ api_key = creds.credentials["api_key"]`;
                 <p className="text-sm font-medium text-foreground/70 mb-3">
                   Install AuthSec SDK
                 </p>
-                <CodeBlock
-                  label="Terminal"
-                  code={`$ ${getInstallCommand()}`}
-                  onCopy={() => handleCopy(getInstallCommand(), "install")}
-                  copied={copiedSteps.has("install")}
-                />
+                <CodeBlock language="bash" code={getInstallCommand()} />
               </div>
             </div>
 
@@ -285,12 +224,7 @@ api_key = creds.credentials["api_key"]`;
                 <p className="text-sm font-medium text-foreground/70 mb-3">
                   Access {createdService.name} Credentials
                 </p>
-                <CodeBlock
-                  label="SDK Usage Template"
-                  code={getSDKUsageCode()}
-                  onCopy={() => handleCopy(getSDKUsageCode(), "sdk-usage")}
-                  copied={copiedSteps.has("sdk-usage")}
-                />
+                <CodeBlock language="python" code={getSDKUsageCode()} />
               </div>
             </div>
 
@@ -308,12 +242,11 @@ api_key = creds.credentials["api_key"]`;
                   Complete Example
                 </p>
                 <CodeBlock
-                  label={`example_${formData.name
+                  language="python"
+                  title={`example_${formData.name
                     .toLowerCase()
                     .replace(/\s+/g, "_")}.py`}
                   code={getSDKUsageCode()}
-                  onCopy={() => handleCopy(getSDKUsageCode(), "example")}
-                  copied={copiedSteps.has("example")}
                 />
               </div>
             </div>

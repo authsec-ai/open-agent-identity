@@ -3,9 +3,10 @@ import { isNotFoundError } from "@/lib/error-utils";
 import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "react-hot-toast";
-import { Copy, ExternalLink, KeyRound, Trash2, Zap } from "lucide-react";
+import { ExternalLink, KeyRound, Trash2, Zap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -71,27 +72,6 @@ function HealthPill({ health }: { health: ConnectionHealth }) {
       <span className="size-1.5 rounded-full bg-current" />
       {HEALTH_LABEL[health]}
     </span>
-  );
-}
-
-function CodeBlock({ code }: { code: string }) {
-  return (
-    <div className="group relative rounded-md bg-muted px-3 py-2.5">
-      <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-foreground">
-        {code}
-      </pre>
-      <button
-        type="button"
-        aria-label="Copy"
-        onClick={() => {
-          void navigator.clipboard.writeText(code);
-          toast.success("Copied");
-        }}
-        className="absolute right-2 top-2 flex size-6 items-center justify-center rounded-md border bg-background text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-      >
-        <Copy className="size-3" />
-      </button>
-    </div>
   );
 }
 
@@ -672,6 +652,7 @@ export function ConnectorDrawer({
                 <TabsContent value="use" className="space-y-6">
                   <DrawerSection label="1 · Mint a broker token">
                     <CodeBlock
+                      language="bash"
                       code={`curl -su "$CLIENT_ID:$CLIENT_SECRET" https://app.authsec.ai/oauth/token \\
   -d grant_type=client_credentials \\
   -d resource=authsec://broker/connectors/${workspaceId || "{workspace_id}"} \\
@@ -681,6 +662,7 @@ export function ConnectorDrawer({
 
                   <DrawerSection label="2 · Execute an action">
                     <CodeBlock
+                      language="bash"
                       code={`curl -X POST https://app.authsec.ai/broker/connectors/${connector.id}/actions/${
                         firstAction?.action_key ?? "ACTION_KEY"
                       }:execute \\
@@ -692,6 +674,8 @@ export function ConnectorDrawer({
 
                   <DrawerSection label="3 · Or discover it as an MCP tool">
                     <CodeBlock
+                      language="text"
+                      title="MCP"
                       code={`GET  /broker/mcp/tools   →  ${connector.id}__${firstAction?.action_key ?? "ACTION_KEY"}
 POST /broker/mcp/call    {"name":"${connector.id}__${firstAction?.action_key ?? "ACTION_KEY"}","arguments":{…}}`}
                     />

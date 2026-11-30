@@ -242,88 +242,189 @@ type ResourceServerSDKContent = {
   snippets: IntegrationSnippet[];
 };
 
+// Every template below is the example from docs.authsec.dev/sdk/<lang>, word
+// for word. The only changes are this application's MCP path and, where the
+// docs example names scopes, this application's scope names. Keep them in step
+// with the docs: the console is where most people copy this code from.
+//   Go:         https://docs.authsec.dev/sdk/go/protect-mcp-server
+//   Python:     https://docs.authsec.dev/sdk/python/protect-mcp-server
+//   TypeScript: https://docs.authsec.dev/sdk/typescript (Runtime API)
+// Configuration comes from the AUTHSEC_* variables (buildEnvSnippet).
+
+/** Two of this application's scopes for the example tools' suggested scopes. */
+function exampleScopes(server: ResourceServer): [string, string] {
+  const scopes = getDeclaredScopes(server);
+  const read = scopes.find((s) => s.endsWith(":tools:read")) ?? scopes[0] ?? "my_mcp:tools:read";
+  const write = scopes.find((s) => s.endsWith(":tools:write")) ?? scopes[1] ?? read;
+  return [read, write];
+}
+
+const mcpPath = (server: ResourceServer) => server.protected_base_path || "/mcp";
+
 const GO_IMPORT = `import (
+	"encoding/json"
 	"log"
 	"net/http"
 
-	authsecsdk "github.com/authsec-ai/sdk-authsec/packages/go-sdk"
+	authsec "github.com/authsec-ai/sdk-authsec/packages/go-sdk"
 )`;
 
 const GO_WRAP = (server: ResourceServer) => {
-  const scopes = getDeclaredScopes(server);
-  return `cfg := authsecsdk.Config{
-	Issuer:                    "${computeOAuthIssuerURL()}",
-	AuthorizationServer:       "${computeAuthSecAPIOrigin()}",
-	JWKSURL:                   "${computeJwksURL()}",
-	IntrospectionURL:          "${computeIntrospectionURL()}",
-	IntrospectionClientID:     "${server.id}",
-	IntrospectionClientSecret: "<one-time-introspection-secret>",
-	ResourceServerID:          "${server.id}",
-	ResourceURI:               "${server.resource_uri}",
-	ResourceName:              "${server.name}",
-	SupportedScopes:           []string{${scopes.map((scope) => `"${scope}"`).join(", ")}},
-	PolicyMode:                authsecsdk.PolicyModeRemoteRequired,
-	ValidationMode:            authsecsdk.ValidationModeJWTAndIntrospect,
-	PublishManifest:           true,
+  const [read, write] = exampleScopes(server);
+  return `// server.go — go run .
+package main
+
+${GO_IMPORT}
+
+func main() {
+	cfg := authsec.FromEnv() // reads all AUTHSEC_* vars from step 2
+
+	// Optional: a hand-curated manifest with suggested scopes. Omit it and the
+	// SDK enumerates your tools automatically at startup (see the note below).
+	cfg.ToolInventoryProvider = func() ([]authsec.ManifestTool, error) {
+		return []authsec.ManifestTool{
+			{
+				Name:            "add_no",
+				Description:     "Add two numbers",
+				InputSchema:     json.RawMessage(\`{"type":"object","properties":{"a":{"type":"number"},"b":{"type":"number"}},"required":["a","b"]}\`),
+				SuggestedScopes: []string{"${read}"},
+			},
+			{
+				Name:            "multiply_no",
+				Description:     "Multiply two numbers",
+				InputSchema:     json.RawMessage(\`{"type":"object","properties":{"a":{"type":"number"},"b":{"type":"number"}},"required":["a","b"]}\`),
+				SuggestedScopes: []string{"${write}"},
+			},
+		}, nil
+	}
+
+	mux := http.NewServeMux()
+	if err := authsec.MountMCP(mux, "${mcpPath(server)}", http.HandlerFunc(mcpHandler), cfg); err != nil {
+		log.Fatal(err) // returns an error only on an invalid config
+	}
+	log.Printf("listening on :8000 — resource_uri=%s", cfg.ResourceURI)
+	log.Fatal(http.ListenAndServe(":8000", mux))
 }
 
-// MountMCP is the canonical integration path. It registers the MCP route and
-// the protected-resource metadata route derived from ResourceURI.
-mux := http.NewServeMux()
-if err := authsecsdk.MountMCP(mux, "${server.protected_base_path}", existingMCPHandler, cfg); err != nil {
-	log.Fatal(err)
+// mcpHandler is a minimal MCP JSON-RPC handler. Real servers use an MCP
+// framework; this shows the SDK wraps any plain http.Handler.
+func mcpHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID     json.RawMessage \`json:"id"\`
+		Method string          \`json:"method"\`
+		Params struct {
+			Name      string             \`json:"name"\`
+			Arguments map[string]float64 \`json:"arguments"\`
+		} \`json:"params"\`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	w.Header().Set("Content-Type", "application/json")
+	reply := func(result any) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}
+
+	switch req.Method {
+	case "tools/list":
+		reply(map[string]any{"tools": []map[string]any{
+			{"name": "add_no", "description": "Add two numbers"},
+			{"name": "multiply_no", "description": "Multiply two numbers"},
+		}})
+	case "tools/call":
+		a, b := req.Params.Arguments["a"], req.Params.Arguments["b"]
+		out := a + b
+		if req.Params.Name == "multiply_no" {
+			out = a * b
+		}
+		reply(map[string]any{"content": []map[string]any{{"type": "text", "text": jsonNumber(out)}}})
+	default: // initialize, notifications/*, ping, …
+		reply(map[string]any{"ok": true})
+	}
 }
 
-log.Fatal(http.ListenAndServe(":8080", mux))`;
+func jsonNumber(f float64) string { b, _ := json.Marshal(f); return string(b) }`;
 };
 
-const TS_WRAP = (server: ResourceServer) => `import { runMcpServerWithOAuth, protectedByAuthSec } from "@authsec/sdk";
+const TS_IMPORT = 'import { loadConfigFromEnv, mountMCP } from "@authsec/sdk";';
 
-const tools = [
-  protectedByAuthSec(
-    {
-      toolName: "list_repositories",
-      scopes: ["${getDeclaredScopes(server)[0] ?? "tools:read"}"],
-      description: "Example protected MCP tool",
-      inputSchema: { type: "object", properties: {}, required: [] },
-    },
-    async () => [{ type: "text", text: "ok" }],
-  ),
-];
+const TS_WRAP = (server: ResourceServer) => {
+  const [read, write] = exampleScopes(server);
+  const path = mcpPath(server);
+  return `import express from "express";
+${TS_IMPORT}
 
-runMcpServerWithOAuth({
-  tools,
-  clientId: "<resource-server-client-id>",
-  appName: "${server.name}",
-  host: "0.0.0.0",
-  port: 8080,
-  issuer: "${config.VITE_OAUTH_BASE_URL}",
-  resource: "${server.resource_uri}",
-});`;
+const app = express();
+app.use(express.json());
 
-const PY_WRAP = (server: ResourceServer) => `from authsec_sdk import run_mcp_server_with_oauth, protected_by_authsec
+await mountMCP(app, {
+  config: loadConfigFromEnv(),
+  path: "${path}",
+  tools: [
+    { name: "read_note", description: "Read a note", suggested_scopes: ["${read}"] },
+    { name: "write_note", description: "Write a note", suggested_scopes: ["${write}"] },
+  ],
+});
 
-tools = [
-    protected_by_authsec(
-        {
-            "tool_name": "list_repositories",
-            "scopes": ["${getDeclaredScopes(server)[0] ?? "tools:read"}"],
-            "description": "Example protected MCP tool",
-            "input_schema": {"type": "object", "properties": {}, "required": []},
-        },
-        lambda *_args, **_kwargs: [{"type": "text", "text": "ok"}],
-    )
-]
+// This handler only runs for requests that already passed auth + authorization.
+app.post("${path}", (req, res) => {
+  const principal = (req as any).locals?.principal;
+  res.json({
+    jsonrpc: "2.0",
+    id: (req.body as any)?.id,
+    result: { actor: principal?.subject },  // the token's \`sub\` claim
+  });
+});
 
-run_mcp_server_with_oauth(
-    tools=tools,
-    client_id="<resource-server-client-id>",
-    app_name="${server.name}",
-    host="0.0.0.0",
-    port=8080,
-    issuer="${config.VITE_OAUTH_BASE_URL}",
-    resource="${server.resource_uri}",
-)`;
+app.listen(8080);`;
+};
+
+const PY_IMPORT = "from authsec_sdk import from_env, mount_mcp, ManifestTool";
+
+const PY_WRAP = (server: ResourceServer) => {
+  return `# server.py
+from fastapi import FastAPI
+from mcp.server.fastmcp import FastMCP
+${PY_IMPORT}
+from dotenv import load_dotenv
+
+mcp = FastMCP("my-server")
+
+@mcp.tool()
+def add_no(a: float, b: float) -> float:
+    return a + b
+
+@mcp.tool()
+def multiply_no(a: float, b: float) -> float:
+    return a * b
+
+def my_tools():
+    return [
+        ManifestTool(
+            name="add_no",
+            description="Add two numbers",
+            input_schema={
+                "type": "object",
+                "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+                "required": ["a", "b"],
+            },
+        ),
+        ManifestTool(
+            name="multiply_no",
+            description="Multiply two numbers",
+            input_schema={
+                "type": "object",
+                "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+                "required": ["a", "b"],
+            },
+        ),
+    ]
+
+load_dotenv()
+cfg = from_env()                       # reads all AUTHSEC_* env vars
+cfg.tool_inventory_provider = my_tools # explicit manifest for the dashboard
+
+app = FastAPI()
+mount_mcp(app, "${mcpPath(server)}", mcp, cfg)       # ← the entire integration`;
+};
 
 export function buildSDKContent(
   language: IntegrationLanguage,
@@ -347,11 +448,7 @@ export function buildSDKContent(
           code: "go get github.com/authsec-ai/sdk-authsec/packages/go-sdk",
         },
         {
-          title: "Imports",
-          code: GO_IMPORT,
-        },
-        {
-          title: "Mount the MCP handler",
+          title: "server.go",
           code: GO_WRAP(server),
         },
       ],
@@ -364,10 +461,10 @@ export function buildSDKContent(
       snippets: [
         {
           title: "Install",
-          code: "npm install @authsec/sdk",
+          code: "npm install @authsec/sdk express",
         },
         {
-          title: "Protected server bootstrap",
+          title: "server.ts",
           code: TS_WRAP(server),
         },
       ],
@@ -379,11 +476,15 @@ export function buildSDKContent(
     snippets: [
       {
         title: "Install",
-        code: "python3 -m pip install authsec-sdk",
+        code: "pip install authsec-sdk",
       },
       {
-        title: "Protected server bootstrap",
+        title: "server.py",
         code: PY_WRAP(server),
+      },
+      {
+        title: "Run",
+        code: "uvicorn server:app --host 0.0.0.0 --port 8000",
       },
     ],
   };
@@ -410,6 +511,7 @@ export function getEnvPairs(
     { key: "AUTHSEC_INTROSPECTION_CLIENT_SECRET", value: secretValue },
     { key: "AUTHSEC_INTROSPECTION_SECRET", value: secretValue },
     { key: "AUTHSEC_POLICY_MODE", value: "remote_required" },
+    { key: "AUTHSEC_VALIDATION_MODE", value: "jwt_and_introspect" },
     { key: "AUTHSEC_PUBLISH_MANIFEST", value: "true" },
     // Optional — only set this if your MCP server calls an upstream API on
     // the user's behalf. Leave unset for AuthSec-only servers. Whatever you
@@ -511,30 +613,28 @@ const PROMPT_PROFILES: Record<IntegrationLanguage, LanguagePromptProfile> = {
       "Install the SDK with: go get github.com/authsec-ai/sdk-authsec/packages/go-sdk",
     importGuidance: GO_IMPORT,
     canonicalPathSentence:
-      "Use the Go SDK's `authsecsdk.MountMCP(mux, path, handler, cfg)` as the canonical integration path. Reach for `authsecsdk.WrapMCPHTTP` only when you must hand-wire an existing mux. Do not hand-wire protected-resource metadata when the SDK can mount it.",
+      "Use the Go SDK's `authsec.FromEnv()` for configuration and `authsec.MountMCP(mux, path, handler, cfg)` as the canonical integration path. Reach for `authsec.NewRuntime(cfg)` with `rt.Wrap` and `rt.ProtectedResourceHandler()` only when you must hand-wire an existing router. Do not hand-wire protected-resource metadata when the SDK can mount it.",
     validationDefaultPathLine:
-      "the server uses `MountMCP` as the default setup path; use `WrapMCPHTTP` only for advanced manual mux wiring",
-    sdkDocsURL: "https://docs.authsec.dev/sdk/go",
+      "the server uses `FromEnv` + `MountMCP` as the default setup path; use `NewRuntime` only for advanced manual router wiring",
+    sdkDocsURL: "https://docs.authsec.dev/sdk/go/protect-mcp-server",
   },
   typescript: {
-    installLine: "Install the SDK with: npm install @authsec/sdk",
-    importGuidance:
-      'import { runMcpServerWithOAuth, protectedByAuthSec } from "@authsec/sdk";',
+    installLine: "Install the SDK with: npm install @authsec/sdk express",
+    importGuidance: TS_IMPORT,
     canonicalPathSentence:
-      "Use the TypeScript SDK's `runMcpServerWithOAuth({ tools, ... })` as the canonical bootstrap, and wrap each tool handler with `protectedByAuthSec({ toolName, scopes, ... }, handler)`. Do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
+      "Use the TypeScript SDK's Runtime API: `await mountMCP(app, { config: loadConfigFromEnv(), path, tools })` on an Express app is the canonical integration path. Use `Runtime.create(loadConfigFromEnv())` and `runtime.authorize(token, toolId)` only for other frameworks. Do not use the legacy `runMcpServerWithOAuth` / `protectedByAuthSec` API for new servers, and do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
     validationDefaultPathLine:
-      "the server uses `runMcpServerWithOAuth` to bootstrap and `protectedByAuthSec` to gate each tool; never short-circuit either with raw HTTP plumbing",
+      "the server uses `loadConfigFromEnv` + `mountMCP` as the default setup path; never short-circuit it with raw HTTP plumbing",
     sdkDocsURL: "https://docs.authsec.dev/sdk/typescript",
   },
   python: {
-    installLine: "Install the SDK with: python3 -m pip install authsec-sdk",
-    importGuidance:
-      "from authsec_sdk import run_mcp_server_with_oauth, protected_by_authsec",
+    installLine: "Install the SDK with: pip install authsec-sdk",
+    importGuidance: PY_IMPORT,
     canonicalPathSentence:
-      "Use the Python SDK's `run_mcp_server_with_oauth(tools=..., ...)` as the canonical bootstrap, and wrap each tool handler with `protected_by_authsec({...}, handler)`. Do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
+      "Use the Python SDK's `cfg = from_env()` for configuration and `mount_mcp(app, path, mcp, cfg)` on a FastAPI app as the canonical integration path. Do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
     validationDefaultPathLine:
-      "the server uses `run_mcp_server_with_oauth` to bootstrap and `protected_by_authsec` to gate each tool; never short-circuit either with raw ASGI/WSGI plumbing",
-    sdkDocsURL: "https://docs.authsec.dev/sdk/python",
+      "the server uses `from_env` + `mount_mcp` as the default setup path; never short-circuit it with raw ASGI/WSGI plumbing",
+    sdkDocsURL: "https://docs.authsec.dev/sdk/python/protect-mcp-server",
   },
 };
 
@@ -600,7 +700,7 @@ ${profile.importGuidance}
 
 Implement the integration in this order:
 1. ${profile.canonicalPathSentence}
-2. Configure issuer, authorization server, JWKS URL, introspection URL, resource server ID, resource URI, resource name, and the one-time introspection secret from AuthSec.
+2. Configure the SDK through the AUTHSEC_* environment variables from the Setup page (issuer, authorization server, JWKS URL, introspection URL, resource server ID, resource URI, resource name, validation and policy mode, and the one-time introspection secret) and load them with the SDK's from-env helper.
 3. Preserve existing non-AuthSec server behavior unless AuthSec mode is explicitly enabled.
 4. Keep the upstream service credential separate from AuthSec tokens.
 5. Expose the protected MCP path at ${server.protected_base_path} and let the SDK derive metadata from ${server.resource_uri}.
