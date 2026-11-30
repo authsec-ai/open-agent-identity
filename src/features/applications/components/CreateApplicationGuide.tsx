@@ -12,12 +12,17 @@ import { DOCS, DOCS_BASE } from "@/lib/docs";
 import { CodeTabs } from "../../identity-wizards/components/CodeTabs";
 import type { SnippetLanguage } from "../../identity-wizards/docs";
 import type { Snippet } from "../../identity-wizards/snippets";
-import { buildSDKContent, type IntegrationLanguage } from "../../resource-servers/resource-server-utils";
+import {
+  buildEnvSnippet,
+  buildSDKContent,
+  type IntegrationLanguage,
+} from "../../resource-servers/resource-server-utils";
 
+/** The docs pages the code below is taken from. */
 const SDK_DOCS: Record<SnippetLanguage, string> = {
-  go: `${DOCS_BASE}/sdk/go`,
+  go: `${DOCS_BASE}/sdk/go/protect-mcp-server`,
   typescript: `${DOCS_BASE}/sdk/typescript`,
-  python: `${DOCS_BASE}/sdk/python`,
+  python: `${DOCS_BASE}/sdk/python/protect-mcp-server`,
 };
 
 const LANGS: Array<{ id: IntegrationLanguage; label: string; comment: string }> = [
@@ -70,14 +75,14 @@ function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePrevi
     scopes_supported: scopes,
   } as ResourceServer;
 
-  return LANGS.map(({ id, label, comment }) => {
+  const code: Snippet[] = LANGS.map(({ id, label, comment }) => {
     const [install, ...rest] = buildSDKContent(id, server).snippets;
-    const code = [
-      `${comment} Install: ${install.code}`,
-      ...rest.map((s) => s.code),
-    ].join("\n\n");
+    const code = [`${comment} Install: ${install.code}`, ...rest.map((s) => s.code)].join("\n\n");
     return { id, label, language: id, code };
   });
+  // Every sample reads its settings from these variables.
+  const env: Snippet = { id: "env", label: ".env", language: "dotenv", code: buildEnvSnippet(server, null, "dotenv") };
+  return [...code, env];
 }
 
 /** The server-side code, filled in from the form as it is typed. */
@@ -88,8 +93,10 @@ export function ProtectCodePreview(props: CodePreviewProps) {
         <Code2 className="icon-sm" aria-hidden /> The code your server will run
       </h2>
       <p className="surface-sub">
-        A preview built from the details above. After you create the application, the Setup step
-        shows the same code with its real ID and one-time introspection secret.
+        The SDK example from the AuthSec docs, filled in with the details above. The code reads
+        its settings from the <span className="font-mono">.env</span> tab. After you create the
+        application, the Setup step shows the same code with the real ID and one-time
+        introspection secret.
       </p>
       <CodeTabs snippets={previewSnippets(props)} sdkDocs={SDK_DOCS} />
     </div>
