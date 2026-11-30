@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, ExternalLink, FileKey2, KeyRound, Loader2, Server, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileKey2, KeyRound, Loader2, Server, XCircle } from "lucide-react";
 import { toast } from "react-hot-toast";
 import config from "@/config";
 import { useListApplicationsQuery } from "@/app/api/applicationsApi";
@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { WizardShell } from "./components/WizardShell";
-import { CodeTabs } from "./components/CodeTabs";
+import { SampleCode } from "./components/SampleCode";
 import { AccessPicker, type AccessChoice } from "./components/AccessPicker";
 import { CredentialField } from "./components/CredentialField";
 import { IDENTITY_DOCS, type IdentityKind } from "./docs";
@@ -35,7 +35,8 @@ const STEPS = [
   { id: "type", label: "Type" },
   { id: "details", label: "Details" },
   { id: "access", label: "Access" },
-  { id: "connect", label: "Connect" },
+  { id: "connect", label: "Credentials" },
+  { id: "code", label: "Code" },
 ];
 
 const KIND_CARDS: Array<{ kind: MachineKind; title: string; icon: typeof KeyRound; bestFor: string; tradeoff: string }> = [
@@ -87,7 +88,6 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
   const [ownerTeam, setOwnerTeam] = useState("");
   const [description, setDescription] = useState("");
   const [jwksUri, setJwksUri] = useState("");
-  const [kid, setKid] = useState("key-1");
   const [providerId, setProviderId] = useState("");
   const [namespace, setNamespace] = useState("default");
   const [k8sAccount, setK8sAccount] = useState("");
@@ -137,7 +137,6 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
     setOwnerTeam("");
     setDescription("");
     setJwksUri("");
-    setKid("key-1");
     setProviderId("");
     setNamespace("default");
     setK8sAccount("");
@@ -218,16 +217,33 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
     clientSecret: created?.clientSecret,
     mcpUrl: app?.resource_uri,
     scopes: grantedRole?.scopes ?? [],
-    kid,
     spiffeId: kind === "kubernetes" ? spiffeId : undefined,
   });
 
   const footer = (() => {
     if (step === 3) {
+      const mustSave = Boolean(created?.clientSecret) && !savedSecret;
       return (
-        <Button className="text-[length:var(--text-sm)] text-white" disabled={Boolean(created?.clientSecret) && !savedSecret} onClick={close}>
-          Done
+        <Button
+          className="text-[length:var(--text-sm)] text-white"
+          disabled={mustSave}
+          title={mustSave ? "Confirm you've stored the client secret first." : undefined}
+          onClick={() => setStep(4)}
+        >
+          Next: sample code
         </Button>
+      );
+    }
+    if (step === 4) {
+      return (
+        <>
+          <Button variant="ghost" onClick={() => setStep(3)}>
+            Back
+          </Button>
+          <Button className="text-[length:var(--text-sm)] text-white" onClick={close}>
+            Done
+          </Button>
+        </>
       );
     }
     const next = step === 0 ? () => setStep(1) : step === 1 ? () => setStep(2) : () => void create();
@@ -262,11 +278,13 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
     <WizardShell
       open={open}
       onOpenChange={handleOpenChange}
-      title={step === 3 ? `${created?.sa.name ?? "Service account"} is ready` : "Create service account"}
+      title={step >= 3 ? `${created?.sa.name ?? "Service account"} is ready` : "Create service account"}
       description={
         step === 3
-          ? "Configure your service with these values. Each tab links to its SDK reference."
-          : "A service account is an identity for software. It calls your applications on its own, with no person signed in."
+          ? "Save the credentials, then check the service account can get a token."
+          : step === 4
+            ? "Sample code that gets a token with these credentials and calls the application."
+            : "A service account is an identity for software. It calls your applications on its own, with no person signed in."
       }
       steps={STEPS}
       current={step}
@@ -340,20 +358,10 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
 
           {kind === "private_key_jwt" ? (
             <div className="space-y-4 rounded-lg border border-(--color-border-subtle) p-4">
-              <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
-                <div className="space-y-1.5">
-                  <Label htmlFor="sa-jwks">JWKS URL</Label>
-                  <Input id="sa-jwks" value={jwksUri} onChange={(e) => setJwksUri(e.target.value)} placeholder="https://acme.com/.well-known/jwks.json" className="font-mono text-[12px]" autoComplete="off" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="sa-kid">Key ID</Label>
-                  <Input id="sa-kid" value={kid} onChange={(e) => setKid(e.target.value)} className="font-mono text-[12px]" autoComplete="off" />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sa-jwks">JWKS URL</Label>
+                <Input id="sa-jwks" value={jwksUri} onChange={(e) => setJwksUri(e.target.value)} placeholder="https://acme.com/.well-known/jwks.json" className="font-mono text-[12px]" autoComplete="off" />
               </div>
-              <p className="flex gap-1.5 text-[12px] leading-[18px] text-(--color-text-muted)">
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-(--color-warning)" />
-                The URL must return raw JSON. A web page (for example a GitHub gist view) fails with "invalid character '&lt;'".
-              </p>
               <details className="group">
                 <summary className="cursor-pointer text-[13px] font-medium text-(--color-primary)">Don't have a key pair yet?</summary>
                 <CodeBlock code={KEY_GEN} language="bash" className="mt-2" />
@@ -414,7 +422,7 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
           hint={
             accessRequired
               ? "Kubernetes workloads are trusted per application. Choose the application this pod calls and the role it acts with."
-              : "Grant access now so the code on the next step works straight away, or create the account without access and grant it later from the application's Access tab."
+              : "Grant access now so the sample code at the end works straight away, or create the account without access and grant it later from the application's Access tab."
           }
         />
       ) : null}
@@ -471,11 +479,23 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
             ) : null}
           </section>
 
-          <section className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-(--color-text)">Configure your service</h3>
-            <CodeTabs snippets={snippets} sdkDocs={docs.sdk} initial={kind === "kubernetes" ? "spire" : "env"} />
-          </section>
         </div>
+      ) : null}
+
+      {step === 4 && created ? (
+        <SampleCode
+          intro={
+            <>
+              Put these values in your service&apos;s <span className="font-mono">.env</span>, then use the code for
+              your language. Each tab links to its SDK reference.
+            </>
+          }
+          docsHref={docs.guide}
+          docsLabel="Read the guide"
+          snippets={snippets}
+          sdkDocs={docs.sdk}
+          initial={kind === "kubernetes" ? "spire" : "env"}
+        />
       ) : null}
     </WizardShell>
   );

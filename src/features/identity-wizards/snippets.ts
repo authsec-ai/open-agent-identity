@@ -12,7 +12,8 @@ export interface SnippetContext {
 }
 
 export interface Snippet {
-  id: SnippetLanguage | "env" | "spire" | "keys";
+  /** A language, or a tab of its own such as "env", "spire", "keys" or "curl". */
+  id: SnippetLanguage | "env" | "spire" | "keys" | (string & {});
   label: string;
   language: string;
   code: string;

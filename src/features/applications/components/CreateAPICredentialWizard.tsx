@@ -11,7 +11,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Loader2, Copy, AlertTriangle } from "lucide-react";
-import { CodeBlock } from "@/components/ui/code-block";
+import { SampleCode } from "@/features/identity-wizards/components/SampleCode";
 import { toast } from "react-hot-toast";
 
 import { useListRSRolesQuery } from "@/app/api/setupWizardApi";
@@ -60,6 +60,7 @@ const STEPS = [
   "Credential",
   "Test",
   "Finish",
+  "Code",
 ];
 
 function StepProgress({ current }: { current: number }) {
@@ -466,11 +467,6 @@ export default function CreateAPICredentialWizard({ open, onOpenChange, rsId }: 
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <Label className="text-xs">Token request (curl)</Label>
-                <CodeBlock code={curlSnippet} language="bash" />
-              </div>
-
               {simResult && (
                 <div className={cn(
                   "flex items-center gap-2 rounded-md border p-3",
@@ -488,6 +484,20 @@ export default function CreateAPICredentialWizard({ open, onOpenChange, rsId }: 
               )}
             </div>
           )}
+
+          {/* Step 5: Code */}
+          {step === 5 && result && (
+            <SampleCode
+              intro={
+                <>
+                  Request a token for <strong>{result.service_account_name}</strong> with this credential, then send it
+                  as a Bearer token to the application.
+                </>
+              }
+              snippets={[{ id: "curl", label: "curl", language: "bash", title: "Token request", code: curlSnippet }]}
+              sdkDocs={{}}
+            />
+          )}
         </div>
 
         {/* Footer */}
@@ -495,6 +505,11 @@ export default function CreateAPICredentialWizard({ open, onOpenChange, rsId }: 
           {step === 4 ? (
             <>
               <span />
+              <Button onClick={() => setStep(5)} className="text-white">Next: sample code</Button>
+            </>
+          ) : step === 5 ? (
+            <>
+              <Button variant="ghost" onClick={() => setStep(4)}>Back</Button>
               <Button onClick={handleClose} className="text-white">Done</Button>
             </>
           ) : (

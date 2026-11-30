@@ -11,7 +11,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Cpu, Loader2, RefreshCw } from "lucide-react";
-import { CodeBlock } from "@/components/ui/code-block";
+import { SampleCode } from "@/features/identity-wizards/components/SampleCode";
 import { toast } from "react-hot-toast";
 
 import { useListRSRolesQuery } from "@/app/api/setupWizardApi";
@@ -47,8 +47,8 @@ import KubernetesDeploymentChecklist from "./KubernetesDeploymentChecklist";
 
 // ── step bar ───────────────────────────────────────────────────────────────────
 
-const MANAGED_STEPS = ["Workload", "Access", "Kubernetes", "Install"];
-const FEDERATED_STEPS = ["Workload", "Access", "Trust", "Install"];
+const MANAGED_STEPS = ["Workload", "Access", "Kubernetes", "Identity", "Install"];
+const FEDERATED_STEPS = ["Workload", "Access", "Trust", "Identity", "Install"];
 
 function StepBar({ step, steps }: { step: number; steps: string[] }) {
   return (
@@ -517,12 +517,21 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
                 </div>
               )}
 
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Install snippet
-                </p>
-                <CodeBlock code={result.install_snippet} language="bash" />
-              </div>
+            </div>
+          )}
+
+          {step === 4 && result && (
+            <div className="space-y-4">
+              <SampleCode
+                intro={
+                  <>
+                    Run this where your SPIRE server can reach it. It registers the pod so SPIRE issues it a
+                    JWT-SVID for <span className="font-mono">{result.spiffe_id}</span>.
+                  </>
+                }
+                snippets={[{ id: "install", label: "Install", language: "bash", code: result.install_snippet }]}
+                sdkDocs={{}}
+              />
 
               <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
                 <RefreshCw className="size-3.5 shrink-0" />
@@ -547,6 +556,15 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
           {step === 3 ? (
             <>
               <span />
+              <Button onClick={() => setStep(4)} className="text-white">
+                Next: install
+              </Button>
+            </>
+          ) : step === 4 ? (
+            <>
+              <Button variant="ghost" onClick={() => setStep(3)}>
+                Back
+              </Button>
               <Button onClick={handleClose} className="text-white">
                 Done
               </Button>

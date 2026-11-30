@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerHeader } from "@/components/console/detail";
 import { RightDrawer } from "@/components/primitives/RightDrawer";
 
-import { CodeTabs } from "../../identity-wizards/components/CodeTabs";
+import { SampleCode } from "../../identity-wizards/components/SampleCode";
 import type { SnippetLanguage } from "../../identity-wizards/docs";
 import type { Snippet } from "../../identity-wizards/snippets";
 import {
@@ -115,22 +115,20 @@ export function ProtectCodePreview(props: CodePreviewProps) {
           title="The code your server will run"
           subtitle="The SDK example from the AuthSec docs, filled in with this form."
         />
-        <DrawerBody className="space-y-4">
-          <p className="text-[13px] leading-5 text-(--color-text-muted)">
-            The code reads its settings from the <span className="font-mono">.env</span> tab. After you
-            create the application, the Setup step shows the same code with the real ID and one-time
-            introspection secret.{" "}
-            <a
-              href={DOCS.setupApplication}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-(--color-primary) hover:underline"
-            >
-              Protect it with the SDK
-              <ExternalLink className="size-3" />
-            </a>
-          </p>
-          <CodeTabs snippets={previewSnippets(props)} sdkDocs={SDK_DOCS} />
+        <DrawerBody>
+          <SampleCode
+            intro={
+              <>
+                The code reads its settings from the <span className="font-mono">.env</span> tab. After you
+                create the application, the Setup step shows the same code with the real ID and one-time
+                introspection secret.
+              </>
+            }
+            docsHref={DOCS.setupApplication}
+            docsLabel="Protect it with the SDK"
+            snippets={previewSnippets(props)}
+            sdkDocs={SDK_DOCS}
+          />
         </DrawerBody>
       </RightDrawer>
     </>
