@@ -24,6 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { WizardShell } from "./components/WizardShell";
 import { SampleCode } from "./components/SampleCode";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
+import { pythonProject, workloadProject, type ShowMeContext } from "@/features/tutorial/show-me/demoRun";
 import { AccessPicker, type AccessChoice } from "./components/AccessPicker";
 import { CredentialField } from "./components/CredentialField";
 import { IDENTITY_DOCS, type IdentityKind } from "./docs";
@@ -220,6 +222,25 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
     spiffeId: kind === "kubernetes" ? spiffeId : undefined,
   });
 
+  // "Show me how it's done": the client-credentials flow for secrets and keys,
+  // the SPIRE attestation flow for Kubernetes workloads.
+  const pythonCode = snippets.find((s) => s.id === "python")?.code ?? "";
+  const showMe: ShowMeContext | null = created?.clientId
+    ? {
+        kind: kind === "kubernetes" ? "workload" : "service_account",
+        name: created.sa.name,
+        clientId: created.clientId,
+        appName: app?.name,
+        resourceUri: app?.resource_uri,
+        scopes: grantedRole?.scopes ?? [],
+        spiffeId: kind === "kubernetes" ? spiffeId : undefined,
+        files:
+          kind === "kubernetes"
+            ? workloadProject(k8sAccount.trim() || created.sa.name, spiffeId, pythonCode)
+            : pythonProject(pythonCode, snippets.find((s) => s.id === "env")?.code ?? ""),
+      }
+    : null;
+
   const footer = (() => {
     if (step === 3) {
       const mustSave = Boolean(created?.clientSecret) && !savedSecret;
@@ -237,6 +258,7 @@ export function ServiceAccountWizard({ open, onOpenChange, onCreated }: { open: 
     if (step === 4) {
       return (
         <>
+          {showMe ? <ShowMeHowButton context={showMe} onLeave={close} /> : null}
           <Button variant="ghost" onClick={() => setStep(3)}>
             Back
           </Button>

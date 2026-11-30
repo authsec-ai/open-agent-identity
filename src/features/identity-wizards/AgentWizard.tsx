@@ -13,6 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WizardShell } from "./components/WizardShell";
 import { SampleCode } from "./components/SampleCode";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
+import { pythonProject } from "@/features/tutorial/show-me/demoRun";
 import { CredentialField } from "./components/CredentialField";
 import { IDENTITY_DOCS } from "./docs";
 import { snippetsFor } from "./snippets";
@@ -102,6 +104,10 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
 
   const toggleScope = (scope: string, on: boolean) => setScopes((prev) => (on ? [...prev, scope] : prev.filter((s) => s !== scope)));
 
+  const agentSnippets = registered
+    ? snippetsFor("agent", { issuer: registered.issuer, clientId: registered.clientId, clientSecret: registered.clientSecret, mcpUrl: app?.resource_uri, scopes })
+    : [];
+
   const footer =
     step === 2 ? (
       <Button
@@ -114,6 +120,23 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
       </Button>
     ) : step === 3 ? (
       <>
+        {registered ? (
+          <ShowMeHowButton
+            onLeave={close}
+            context={{
+              kind: "agent",
+              name: name.trim() || "Agent",
+              clientId: registered.clientId,
+              appName: app?.name,
+              resourceUri: app?.resource_uri,
+              scopes,
+              files: pythonProject(
+                agentSnippets.find((s) => s.id === "python")?.code ?? "",
+                agentSnippets.find((s) => s.id === "env")?.code ?? "",
+              ),
+            }}
+          />
+        ) : null}
         <Button variant="ghost" onClick={() => setStep(2)}>
           Back
         </Button>
@@ -261,7 +284,7 @@ export function AgentWizard({ open, onOpenChange, onRegistered }: { open: boolea
           }
           docsHref={IDENTITY_DOCS.agent.guide}
           docsLabel="AI agents guide"
-          snippets={snippetsFor("agent", { issuer: registered.issuer, clientId: registered.clientId, clientSecret: registered.clientSecret, mcpUrl: app?.resource_uri, scopes })}
+          snippets={agentSnippets}
           sdkDocs={IDENTITY_DOCS.agent.sdk}
           initial="env"
         />

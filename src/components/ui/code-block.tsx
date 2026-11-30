@@ -238,3 +238,40 @@ export function CodeBlock({ code, language, title, lineNumbers = false, maxHeigh
     </figure>
   );
 }
+
+/**
+ * Just the highlighted code, with no card around it: for places that draw their
+ * own frame, such as the editor in "Show me how it's done".
+ */
+export function HighlightedCode({
+  code,
+  language,
+  dark,
+  lineNumbers = false,
+  fontSize = 13,
+}: {
+  code: string;
+  language: string;
+  dark: boolean;
+  lineNumbers?: boolean;
+  fontSize?: number;
+}) {
+  const lang = LANGUAGES[language] ?? { label: language, grammar: "text" };
+  return (
+    <SyntaxHighlighter
+      language={lang.grammar}
+      style={dark ? DARK_STYLE : LIGHT_STYLE}
+      showLineNumbers={lineNumbers}
+      lineNumberStyle={{ minWidth: "2.25em", paddingRight: "1em", opacity: 0.4, userSelect: "none" }}
+      customStyle={{ margin: 0, padding: 0, background: "transparent", fontSize, lineHeight: 1.7, overflow: "visible" }}
+      codeTagProps={{
+        style: {
+          fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
+          background: "transparent",
+        },
+      }}
+    >
+      {code}
+    </SyntaxHighlighter>
+  );
+}

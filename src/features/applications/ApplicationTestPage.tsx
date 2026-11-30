@@ -20,6 +20,8 @@ import {
 } from "@/utils/oauthUtils";
 
 import { SampleRunPanel } from "@/features/tutorial/sample-app/SampleRunPanel";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
+import { clientDemoContext } from "@/features/tutorial/show-me/demoRun";
 import { SAMPLE_APP_ID } from "@/features/tutorial/sample-app/sampleData";
 
 import { useApplicationContext } from "./useApplicationContext";
@@ -480,15 +482,22 @@ export default function ApplicationTestPage() {
 
   return (
     <div className="space-y-5">
-      <header className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">
-          Test the flow
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          This page now validates the live MCP endpoint and starts a real browser
-          OAuth flow. If the server is down, the test fails here instead of
-          pretending readiness from stored setup state.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            Test the flow
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            This page now validates the live MCP endpoint and starts a real browser
+            OAuth flow. If the server is down, the test fails here instead of
+            pretending readiness from stored setup state.
+          </p>
+        </div>
+        {/* A simulated run of an AI app connecting to this application, with sample data. */}
+        <ShowMeHowButton
+          size="sm"
+          context={clientDemoContext("VS Code", "nw-vscode-3f1c20", application.name, application.resource_uri)}
+        />
       </header>
 
       {tutorialMode && application.id === SAMPLE_APP_ID ? <SampleRunPanel /> : null}

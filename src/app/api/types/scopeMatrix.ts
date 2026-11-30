@@ -152,6 +152,8 @@ export interface OAuthConsentGrant {
   resource_name?: string;
   granted_scopes: string[];
   expires_at: string;
+  /** True when the person chose how long the client may act for them: expires_at then ends its access. */
+  time_limited?: boolean;
   revoked_at?: string;
   created_at: string;
 }
