@@ -8,6 +8,7 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { DOCS } from "@/lib/docs";
+import { PageDocsLink } from "@/components/console/PageDocsLink";
 import {
   AlertTriangle,
   Check,
@@ -146,9 +147,12 @@ export default function CreateApplicationPage() {
               tool review, access, testing, and launch after creation.
             </p>
           </div>
-          <button className="icon-btn" aria-label="Close" onClick={() => navigate("/applications")}>
-            <X className="icon" />
-          </button>
+          <div className="flex items-center gap-2">
+            <PageDocsLink />
+            <button className="icon-btn" aria-label="Close" onClick={() => navigate("/applications")}>
+              <X className="icon" />
+            </button>
+          </div>
         </div>
 
         <div className="decision-banner">
@@ -231,6 +235,13 @@ export default function CreateApplicationPage() {
               </div>
             </div>
 
+            <ProtectCodePreview
+              name={form.name}
+              resourceUri={`${base}${path || "/mcp"}`}
+              protectedPath={path}
+              scopes={previewScopes}
+            />
+
             <div className="surface">
               <h2 className="surface-title">Access vocabulary</h2>
               <p className="surface-sub">
@@ -301,13 +312,6 @@ export default function CreateApplicationPage() {
               </div>
             </div>
 
-            <ProtectCodePreview
-              name={form.name}
-              resourceUri={`${base}${path || "/mcp"}`}
-              protectedPath={path}
-              scopes={previewScopes}
-            />
-
             <div className="create-actions">
               <button className="btn btn-secondary" onClick={() => navigate("/applications")}>
                 Cancel
@@ -338,8 +342,8 @@ export default function CreateApplicationPage() {
                 </span>
               </div>
             </div>
-            <HowProtectionWorks />
             <CreateApplicationDocs />
+            <HowProtectionWorks />
           </aside>
         </div>
       </div>

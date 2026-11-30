@@ -94,11 +94,22 @@ function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePrevi
 export function ProtectCodePreview(props: CodePreviewProps) {
   return (
     <div className="surface">
-      <h2 className="surface-title">
-        <Code2 className="icon-sm" aria-hidden /> The code your server will run
-      </h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="surface-title">
+          <Code2 className="icon-sm" aria-hidden /> The code your server will run
+        </h2>
+        <a
+          href={DOCS.setupApplication}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-[12px] font-medium text-(--color-primary) hover:underline"
+        >
+          Protect it with the SDK
+          <ExternalLink className="size-3" />
+        </a>
+      </div>
       <p className="surface-sub">
-        The SDK example from the AuthSec docs, filled in with the details above. The code reads
+        The SDK example from the AuthSec docs, filled in with this form's details. The code reads
         its settings from the <span className="font-mono">.env</span> tab. After you create the
         application, the Setup step shows the same code with the real ID and one-time
         introspection secret.
