@@ -131,7 +131,7 @@ function EditorFrame({
   /** Replaces the explorer (the client demo shows a chat there instead). */
   sidebar?: ReactNode;
 }) {
-  const activeFile = files.find((f) => f.name === active) ?? files[0];
+  const activeFile = files.find((f) => f.name === active) ?? files[0] ?? { name: "", language: "text", code: "" };
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[#2b2d31] shadow-lg" style={{ background: EDITOR_BG }}>
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[#2b2d31] bg-[#18191c] px-3">
@@ -203,10 +203,10 @@ function EditorFrame({
   );
 }
 
-/** Scene: the first project file is typed in, as if pasted from the console. */
-export function EditorScene({ ctx, onDone }: SceneProps) {
+/** Scene: a project file (the first, unless named) is typed in, as if pasted from the console. */
+export function EditorScene({ ctx, onDone, typeFile }: SceneProps & { typeFile?: string }) {
   const files = ctx.files;
-  const typedFile = files[0];
+  const typedFile = files.find((f) => f.name === typeFile) ?? files[0];
   const [active, setActive] = useState(typedFile.name);
   const total = typedFile.code.length;
   const chunk = Math.max(6, Math.ceil(total / 110));
@@ -263,14 +263,24 @@ function Terminal({ lines, count }: { lines: TermLine[]; count: number }) {
 }
 
 /** Scene: the code runs and the terminal (or the editor's MCP output) tells the story. */
-export function RunScene({ ctx, lines, panelTitle, onDone }: SceneProps & { lines: TermLine[]; panelTitle?: string }) {
+export function RunScene({
+  ctx,
+  lines,
+  panelTitle,
+  onDone,
+  emptyProject,
+}: SceneProps & { lines: TermLine[]; panelTitle?: string; /** Nothing written yet (the install step). */ emptyProject?: boolean }) {
   const count = useTicker(lines.length, 750, onDone);
   const main = ctx.files[0];
   return (
-    <EditorFrame ctx={ctx} files={ctx.files} active={main.name} panel={<Terminal lines={lines} count={count} />} panelTitle={panelTitle}>
-      <div className="opacity-60">
-        <HighlightedCode code={main.code} language={main.language} dark lineNumbers fontSize={12.5} />
-      </div>
+    <EditorFrame ctx={ctx} files={emptyProject ? [] : ctx.files} active={main.name} panel={<Terminal lines={lines} count={count} />} panelTitle={panelTitle}>
+      {emptyProject ? (
+        <p className="pt-10 text-center text-[13px] text-[#80868b]">An empty folder. Install the SDK first.</p>
+      ) : (
+        <div className="opacity-60">
+          <HighlightedCode code={main.code} language={main.language} dark lineNumbers fontSize={12.5} />
+        </div>
+      )}
     </EditorFrame>
   );
 }
@@ -606,6 +616,130 @@ export function FlowScene({ nodes, hops, onDone }: { nodes: FlowNode[]; hops: Fl
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// ── Protecting an MCP server: map tools, then the three gates ──────────────────
+
+export interface ServerTool {
+  name: string;
+  description: string;
+  scope: string;
+}
+
+/** Scene: the application's Tools tab, where the manifest's tools get their scopes. */
+export function ToolsScene({ ctx, tools, onDone }: SceneProps & { tools: ServerTool[] }) {
+  // Beat 1: the tools arrive from the manifest. Then each suggestion is applied in turn.
+  const beat = useTicker(tools.length + 1, 1300, onDone);
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-(--color-border-subtle) bg-(--color-surface-raised)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--color-border-subtle) px-4 py-3">
+        <div>
+          <p className="text-[13px] font-semibold text-(--color-text)">{appName(ctx)} · Tools</p>
+          <p className="text-[12px] text-(--color-text-muted)">From the SDK&apos;s manifest. A tool with no scope is blocked for everyone until you map it.</p>
+        </div>
+        <span className="rounded-full bg-(--color-surface-subtle) px-2.5 py-1 text-[11px] font-medium text-(--color-text-muted)">source: sdk_manifest</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full text-left text-[13px]">
+          <thead className="text-[11px] tracking-wide text-(--color-text-muted) uppercase">
+            <tr className="border-b border-(--color-border-subtle)">
+              <th className="px-4 py-2 font-semibold">Tool</th>
+              <th className="px-4 py-2 font-semibold">Suggested by the SDK</th>
+              <th className="px-4 py-2 font-semibold">Required scope</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tools.map((t, i) => {
+              const mapped = beat >= i + 2;
+              return (
+                <tr key={t.name} className={cn("border-b border-(--color-border-subtle) transition-opacity duration-300", beat >= 1 ? "opacity-100" : "opacity-0")}>
+                  <td className="px-4 py-3">
+                    <p className="font-mono text-[12.5px] text-(--color-text)">{t.name}</p>
+                    <p className="text-[12px] text-(--color-text-muted)">{t.description}</p>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[12px] text-(--color-text-muted)">{t.scope}</td>
+                  <td className="px-4 py-3">
+                    {mapped ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-(--color-success-soft) px-2 py-0.5 font-mono text-[12px] text-(--color-success-text)">
+                        <Check className="size-3" /> {t.scope}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-(--color-warning-soft) px-2 py-0.5 text-[12px] text-(--color-warning-text)">
+                        Unmapped · blocked
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="px-4 py-3 text-[12px] leading-5 text-(--color-text-muted)">
+          Then give a role these scopes on the Roles and Access tabs, and launch. A running server picks up mapping changes within about 30 seconds, with no
+          redeploy.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+interface Gate {
+  request: string;
+  token: string;
+  status: string;
+  result: string;
+  allow: boolean;
+}
+
+/** Scene: the docs' "what you'll have at the end" table, played request by request. */
+export function GatesScene({ tools, onDone }: { tools: ServerTool[]; onDone?: () => void }) {
+  const [read, write] = tools;
+  const gates: Gate[] = [
+    { request: "POST /mcp · tools/list", token: "no token", status: "401", result: "WWW-Authenticate tells the agent where to get a token", allow: false },
+    { request: "POST /mcp · tools/list", token: "bad or revoked token", status: "401", result: "Signature check or live introspection failed", allow: false },
+    { request: `tools/call ${write.name}`, token: `token with ${read.scope}`, status: "403", result: `insufficient_scope: needs ${write.scope}`, allow: false },
+    { request: `tools/call ${read.name} {a: 2, b: 3}`, token: `token with ${read.scope}`, status: "200", result: "Your tool runs and returns 5", allow: true },
+  ];
+  const shown = useTicker(gates.length, 1300, onDone);
+  const checks: Array<[string, string, string]> = [
+    ["1. Token valid?", "JWT signature + live introspection", "401"],
+    ["2. Which tool?", "Parse the tools/call request", "—"],
+    ["3. Scopes sufficient?", "Token's scopes vs. the tool's required scope", "403"],
+  ];
+  return (
+    <div className="flex h-full flex-col gap-3 overflow-auto rounded-xl border border-(--color-border-subtle) p-4">
+      <div className="grid gap-2 sm:grid-cols-3">
+        {checks.map(([title, check, fail]) => (
+          <div key={title} className="rounded-lg border border-(--color-border-subtle) px-3 py-2">
+            <p className="text-[13px] font-semibold text-(--color-text)">{title}</p>
+            <p className="text-[12px] text-(--color-text-muted)">{check}</p>
+            <p className="mt-1 font-mono text-[11.5px] text-(--color-text-muted)">fails with {fail}</p>
+          </div>
+        ))}
+      </div>
+      <ol className="grid gap-2" role="log" aria-live="polite">
+        {gates.slice(0, shown).map((g, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--color-border-subtle) px-4 py-2.5">
+            <span
+              className={cn(
+                "rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold",
+                g.allow ? "bg-(--color-success-soft) text-(--color-success-text)" : "bg-(--color-danger-soft) text-(--color-danger-text)",
+              )}
+            >
+              {g.status}
+            </span>
+            <span className="font-mono text-[12.5px] text-(--color-text)">{g.request}</span>
+            <span className="text-[12px] text-(--color-text-muted)">· {g.token}</span>
+            <span className="basis-full text-[12.5px] text-(--color-text-muted) sm:ml-auto sm:basis-auto">{g.result}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-[12px] text-(--color-text-muted)">
+        Your tool code only ran for the last request. You wrote no token parsing, JWKS fetching or scope checks: <span className="font-mono">mount_mcp</span>{" "}
+        did all of it.
+      </p>
     </div>
   );
 }

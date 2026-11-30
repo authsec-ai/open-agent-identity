@@ -10,7 +10,7 @@
 import type { DemoDb } from "../demo/db";
 import { getDemoDb, notifyDemoChange } from "../demo/state";
 
-export type DemoKind = "agent" | "service_account" | "workload" | "client";
+export type DemoKind = "agent" | "service_account" | "workload" | "client" | "application";
 
 export interface DemoFile {
   name: string;
@@ -32,6 +32,8 @@ export interface ShowMeContext {
   files: DemoFile[];
   /** Kubernetes workloads: the pod's SPIFFE ID. */
   spiffeId?: string;
+  /** The AuthSec issuer the server's metadata points agents to. */
+  issuer?: string;
 }
 
 // ── Durations (the consent page's choices) ────────────────────────────────────
@@ -225,6 +227,149 @@ export function clientConnectLines(ctx: ShowMeContext): TermLine[] {
     { text: "[info] Opening the browser for sign-in…", tone: "wait" },
     { text: `[info] ✓ ${SAMPLE_PERSON.name} signed in. Waiting for consent…`, tone: "ok" },
   ];
+}
+
+// ── Protecting an MCP server (Create application) ─────────────────────────────
+// Every step and output below follows docs.authsec.dev/sdk/python/protect-mcp-server.
+
+/** The two example tools in the docs' server.py, and the scope each is mapped to. */
+export function serverTools(ctx: ShowMeContext): Array<{ name: string; description: string; scope: string }> {
+  const read = ctx.scopes.find((s) => s.endsWith(":tools:read")) ?? ctx.scopes[0] ?? "my_mcp:tools:read";
+  const write = ctx.scopes.find((s) => s.endsWith(":tools:write")) ?? ctx.scopes[1] ?? read;
+  return [
+    { name: "add_no", description: "Add two numbers", scope: read },
+    { name: "multiply_no", description: "Multiply two numbers", scope: write },
+  ];
+}
+
+/** The base URL and path of the resource URI. */
+function splitResource(ctx: ShowMeContext): { base: string; path: string } {
+  try {
+    const u = new URL(resourceUri(ctx));
+    return { base: u.origin, path: u.pathname.replace(/\/$/, "") || "/mcp" };
+  } catch {
+    return { base: "https://mcp.example.com", path: "/mcp" };
+  }
+}
+
+/** Docs › Prerequisites. */
+export function serverInstallLines(): TermLine[] {
+  return [
+    { text: "pip install authsec-sdk fastapi uvicorn python-dotenv mcp", tone: "cmd" },
+    { text: "Collecting authsec-sdk", tone: "dim" },
+    { text: "Collecting fastapi", tone: "dim" },
+    { text: "Collecting uvicorn", tone: "dim" },
+    { text: "Successfully installed authsec-sdk fastapi mcp python-dotenv uvicorn", tone: "ok" },
+  ];
+}
+
+/**
+ * Docs › The complete server (run command) and "Two things happen automatically
+ * at startup". Uvicorn's lines are its own; the SDK's work is shown as comments,
+ * not as log lines it may not print word for word.
+ */
+export function serverRunLines(ctx: ShowMeContext): TermLine[] {
+  const { path } = splitResource(ctx);
+  const tools = serverTools(ctx).map((t) => t.name).join(", ");
+  return [
+    { text: "uvicorn server:app --host 0.0.0.0 --port 8000", tone: "cmd" },
+    { text: "INFO:     Started server process [4821]", tone: "dim" },
+    { text: "INFO:     Waiting for application startup.", tone: "dim" },
+    { text: `# from_env() read the AUTHSEC_* settings for ${appName(ctx)}`, tone: "info" },
+    { text: `# PRM published at /.well-known/oauth-protected-resource${path} (RFC 9728)`, tone: "info" },
+    { text: `# Manifest published to AuthSec: ${tools}`, tone: "info" },
+    { text: "INFO:     Application startup complete.", tone: "dim" },
+    { text: "INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)", tone: "ok" },
+  ];
+}
+
+/** Docs › Verify the protection: the two curl checks and what they return. */
+export function serverVerifyLines(ctx: ShowMeContext, issuer: string): TermLine[] {
+  const { base, path } = splitResource(ctx);
+  const prm = `${base}/.well-known/oauth-protected-resource${path}`;
+  return [
+    { text: "# 1. PRM metadata is served (agents discover your server through this)", tone: "dim" },
+    { text: `curl ${prm}`, tone: "cmd" },
+    {
+      text: JSON.stringify({ resource: resourceUri(ctx), authorization_servers: [issuer], scopes_supported: ctx.scopes.slice(0, 4) }, null, 2),
+      tone: "ok",
+    },
+    { text: "# 2. Unauthenticated calls get a 401 + WWW-Authenticate challenge", tone: "dim" },
+    { text: `curl -i -X POST ${resourceUri(ctx)} -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'`, tone: "cmd" },
+    { text: "HTTP/1.1 401 Unauthorized", tone: "warn" },
+    { text: `WWW-Authenticate: Bearer resource_metadata="${prm}"`, tone: "warn" },
+  ];
+}
+
+/** Adds the application being created, as it looks once its server has run and its tools are mapped. */
+export function addSampleApplication(ctx: ShowMeContext): string {
+  const db = getDemoDb();
+  const now = new Date().toISOString();
+  const id = `app-show-me-${Date.now()}`;
+  const { base, path } = splitResource(ctx);
+  const scopeRows = ctx.scopes.map((key, i) => ({
+    id: `${id}-scope-${i}`,
+    application_id: id,
+    scope_string: key,
+    display_name: key,
+    description: "Created from the access vocabulary you picked",
+    risk_level: key.endsWith(":admin") ? ("high" as const) : key.includes("write") ? ("medium" as const) : ("low" as const),
+    created_at: now,
+  }));
+  const scopeId = (key: string) => scopeRows.find((s) => s.scope_string === key)?.id;
+  db.scopes.push(...scopeRows);
+  for (const t of serverTools(ctx)) {
+    const sid = scopeId(t.scope);
+    db.tools.push({
+      id: `${id}-tool-${t.name}`,
+      application_id: id,
+      name: t.name,
+      title: t.description,
+      description: t.description,
+      scope_ids: sid ? [sid] : [],
+      suggested: [t.scope],
+      is_public: false,
+      inventory_source: "sdk_manifest",
+      created_at: now,
+    });
+  }
+  // Create application also makes an empty default "viewer" role.
+  db.roles.push({
+    id: `${id}-role-viewer`,
+    application_id: id,
+    name: "viewer",
+    label: "Viewer",
+    description: "Default role, empty until you bind scopes to it",
+    is_default: true,
+    scope_ids: [],
+    source: "preset",
+    updated_at: now,
+  });
+  db.applications.unshift({
+    id,
+    workspace_id: db.workspaceId,
+    name: appName(ctx),
+    public_base_url: base,
+    protected_base_path: path,
+    resource_uri: resourceUri(ctx),
+    scopes_supported: ctx.scopes,
+    registration_modes: ["dcr", "cimd", "prereg"],
+    active: true,
+    access_policy_enabled: false,
+    access_policy_role_name: "viewer",
+    last_scan_status: "succeeded",
+    scan_generation: 1,
+    last_successful_generation: 1,
+    last_scan_started_at: now,
+    last_scan_completed_at: now,
+    last_validated_at: now,
+    last_validation_status: "passed",
+    state: "ready",
+    created_at: now,
+    updated_at: now,
+  });
+  notifyDemoChange();
+  return `/applications/${id}/tools`;
 }
 
 // ── Records the last step adds to Tutorial mode ───────────────────────────────

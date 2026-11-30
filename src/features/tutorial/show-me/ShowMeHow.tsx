@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { refreshDemoQueries } from "../refresh";
 import {
+  addSampleApplication,
   addSampleConsent,
   addSampleM2MLog,
   agentRunLines,
@@ -17,13 +18,29 @@ import {
   clientConnectLines,
   GRANT_DURATIONS,
   SAMPLE_PERSON,
+  serverInstallLines,
+  serverRunLines,
+  serverTools,
+  serverVerifyLines,
   serviceRunLines,
   workloadRunLines,
   type GrantDuration,
   type ShowMeContext,
 } from "./demoRun";
 import { useReducedMotion } from "./motion";
-import { ChatScene, ConsentScene, EditorScene, FinishScene, FlowScene, RunScene, TokenScene, type FlowHop, type FlowNode } from "./scenes";
+import {
+  ChatScene,
+  ConsentScene,
+  EditorScene,
+  FinishScene,
+  FlowScene,
+  GatesScene,
+  RunScene,
+  TokenScene,
+  ToolsScene,
+  type FlowHop,
+  type FlowNode,
+} from "./scenes";
 
 /** How long autoplay lingers on a finished scene before moving on. */
 const AUTOPLAY_PAUSE_MS = 1200;
@@ -86,7 +103,12 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
 
   const openInAuthSec = () => {
     setTutorialMode(true);
-    const route = usesConsent ? addSampleConsent(context, duration) : addSampleM2MLog(context);
+    const route =
+      context.kind === "application"
+        ? addSampleApplication(context)
+        : usesConsent
+          ? addSampleConsent(context, duration)
+          : addSampleM2MLog(context);
     refreshDemoQueries(dispatch);
     onClose();
     onLeave?.();
@@ -125,6 +147,25 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
       label: "See it in AuthSec",
       render: () => <FinishScene title={title} body={body} action={action} onAction={openInAuthSec} onReplay={replay} />,
     });
+
+    if (context.kind === "application") {
+      // Docs › Protect your MCP server (Python SDK), in its own order.
+      const tools = serverTools(context);
+      return [
+        { label: "Install", render: ({ onDone }) => <RunScene ctx={context} lines={serverInstallLines()} emptyProject onDone={onDone} /> },
+        { label: "Write server.py", render: ({ onDone }) => <EditorScene ctx={context} typeFile="server.py" onDone={onDone} /> },
+        { label: "Add the settings", render: ({ onDone }) => <EditorScene ctx={context} typeFile=".env" onDone={onDone} /> },
+        { label: "Run it", render: ({ onDone }) => <RunScene ctx={context} lines={serverRunLines(context)} onDone={onDone} /> },
+        { label: "Verify", render: ({ onDone }) => <RunScene ctx={context} lines={serverVerifyLines(context, context.issuer ?? "https://app.authsec.ai")} onDone={onDone} /> },
+        { label: "Map the tools", render: ({ onDone }) => <ToolsScene ctx={context} tools={tools} onDone={onDone} /> },
+        { label: "The three gates", render: ({ onDone }) => <GatesScene tools={tools} onDone={onDone} /> },
+        finish(
+          `That's how ${appName(context)} gets protected`,
+          `The SDK published the server's metadata and tools at startup, the tools got their scopes on the Tools tab, and from then on every call passes the three gates before your code runs. ${appName(context)} and its tools are now in the sample workspace.`,
+          "See it on the Tools tab",
+        ),
+      ];
+    }
 
     if (context.kind === "agent") {
       return [
