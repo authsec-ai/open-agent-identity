@@ -85,7 +85,9 @@ demoRoute("GET", "/authsec/applications", ({ db }) => ok(db.applications));
 
 demoRoute("GET", "/authsec/applications/:id", ({ db, params }) => {
   const app = db.applications.find((a) => a.id === params.id);
-  return app ? ok(app) : notFound("Application");
+  // A copy, like a real response: handing back the stored object (which PUT
+  // edits in place) made RTK Query see "no change" and skip re-rendering.
+  return app ? ok({ ...app }) : notFound("Application");
 });
 
 demoRoute("POST", "/authsec/applications", ({ db, body, path }) => {

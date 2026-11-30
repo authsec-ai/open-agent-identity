@@ -19,8 +19,11 @@ import type { Snippet } from "../../identity-wizards/snippets";
 import {
   buildEnvSnippet,
   buildSDKContent,
+  computeOAuthIssuerURL,
   type IntegrationLanguage,
 } from "../../resource-servers/resource-server-utils";
+import { ShowMeHowButton } from "../../tutorial/show-me/ShowMeHow";
+import type { ShowMeContext } from "../../tutorial/show-me/demoRun";
 
 /** The docs pages the code below is taken from. */
 const SDK_DOCS: Record<SnippetLanguage, string> = {
@@ -73,14 +76,37 @@ interface CodePreviewProps {
   scopes: string[];
 }
 
-function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePreviewProps): Snippet[] {
-  const server = {
+function previewServer({ name, resourceUri, protectedPath, scopes }: CodePreviewProps): ResourceServer {
+  return {
     id: "<application id>",
     name: name.trim() || "My MCP Server",
     resource_uri: resourceUri,
     protected_base_path: protectedPath || "/mcp",
     scopes_supported: scopes,
   } as ResourceServer;
+}
+
+/** "Show me how it's done" for this server: the same server.py and .env as View code. */
+function serverDemoContext(props: CodePreviewProps): ShowMeContext {
+  const server = previewServer(props);
+  const serverPy = buildSDKContent("python", server).snippets.find((p) => p.title === "server.py")?.code ?? "";
+  return {
+    kind: "application",
+    name: server.name,
+    clientId: "",
+    appName: server.name,
+    resourceUri: server.resource_uri,
+    scopes: props.scopes,
+    issuer: computeOAuthIssuerURL(),
+    files: [
+      { name: "server.py", language: "python", code: serverPy },
+      { name: ".env", language: "dotenv", code: buildEnvSnippet(server, null, "dotenv") },
+    ],
+  };
+}
+
+function previewSnippets(props: CodePreviewProps): Snippet[] {
+  const server = previewServer(props);
 
   const code: Snippet[] = LANGS.map(({ id, label }) => {
     const parts = buildSDKContent(id, server).snippets;
@@ -99,10 +125,13 @@ export function ProtectCodePreview(props: CodePreviewProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
-        <Code2 className="size-3.5" />
-        View code
-      </Button>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <ShowMeHowButton context={serverDemoContext(props)} size="sm" />
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Code2 className="size-3.5" />
+          View code
+        </Button>
+      </div>
 
       <RightDrawer
         open={open}

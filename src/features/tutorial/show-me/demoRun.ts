@@ -10,7 +10,7 @@
 import type { DemoDb } from "../demo/db";
 import { getDemoDb, notifyDemoChange } from "../demo/state";
 
-export type DemoKind = "agent" | "service_account" | "workload" | "client";
+export type DemoKind = "agent" | "service_account" | "workload" | "client" | "application";
 
 export interface DemoFile {
   name: string;
@@ -32,6 +32,8 @@ export interface ShowMeContext {
   files: DemoFile[];
   /** Kubernetes workloads: the pod's SPIFFE ID. */
   spiffeId?: string;
+  /** The AuthSec issuer the server's metadata points agents to. */
+  issuer?: string;
 }
 
 // ── Durations (the consent page's choices) ────────────────────────────────────
@@ -224,6 +226,60 @@ export function clientConnectLines(ctx: ShowMeContext): TermLine[] {
     { text: `[info] Registered as an OAuth client (${ctx.clientId})`, tone: "info" },
     { text: "[info] Opening the browser for sign-in…", tone: "wait" },
     { text: `[info] ✓ ${SAMPLE_PERSON.name} signed in. Waiting for consent…`, tone: "ok" },
+  ];
+}
+
+// ── Protecting an MCP server (Create application) ─────────────────────────────
+// Every step and output below follows docs.authsec.dev/sdk/python/protect-mcp-server.
+
+/** The two example tools in the docs' server.py, and the scope each is mapped to. */
+export function serverTools(ctx: ShowMeContext): Array<{ name: string; description: string; scope: string }> {
+  const read = ctx.scopes.find((s) => s.endsWith(":tools:read")) ?? ctx.scopes[0] ?? "my_mcp:tools:read";
+  const write = ctx.scopes.find((s) => s.endsWith(":tools:write")) ?? ctx.scopes[1] ?? read;
+  return [
+    { name: "add_no", description: "Add two numbers", scope: read },
+    { name: "multiply_no", description: "Multiply two numbers", scope: write },
+  ];
+}
+
+/** The base URL and path of the resource URI. */
+function splitResource(ctx: ShowMeContext): { base: string; path: string } {
+  try {
+    const u = new URL(resourceUri(ctx));
+    return { base: u.origin, path: u.pathname.replace(/\/$/, "") || "/mcp" };
+  } catch {
+    return { base: "https://mcp.example.com", path: "/mcp" };
+  }
+}
+
+/** Docs › Prerequisites. */
+export function serverInstallLines(): TermLine[] {
+  return [
+    { text: "pip install authsec-sdk fastapi uvicorn python-dotenv mcp", tone: "cmd" },
+    { text: "Collecting authsec-sdk", tone: "dim" },
+    { text: "Collecting fastapi", tone: "dim" },
+    { text: "Collecting uvicorn", tone: "dim" },
+    { text: "Successfully installed authsec-sdk fastapi mcp python-dotenv uvicorn", tone: "ok" },
+  ];
+}
+
+/**
+ * Docs › The complete server (run command) and "Two things happen automatically
+ * at startup". Uvicorn's lines are its own; the SDK's work is shown as comments,
+ * not as log lines it may not print word for word.
+ */
+export function serverRunLines(ctx: ShowMeContext): TermLine[] {
+  const { path } = splitResource(ctx);
+  const tools = serverTools(ctx).map((t) => t.name).join(", ");
+  return [
+    { text: "uvicorn server:app --host 0.0.0.0 --port 8000", tone: "cmd" },
+    { text: "INFO:     Started server process [4821]", tone: "dim" },
+    { text: "INFO:     Waiting for application startup.", tone: "dim" },
+    { text: `# from_env() read the AUTHSEC_* settings for ${appName(ctx)}`, tone: "info" },
+    { text: `# PRM published at /.well-known/oauth-protected-resource${path} (RFC 9728)`, tone: "info" },
+    { text: `# Manifest published to AuthSec: ${tools}`, tone: "info" },
+    { text: "INFO:     Application startup complete.", tone: "dim" },
+    { text: "INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)", tone: "ok" },
   ];
 }
 

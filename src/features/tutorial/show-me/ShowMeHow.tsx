@@ -17,13 +17,26 @@ import {
   clientConnectLines,
   GRANT_DURATIONS,
   SAMPLE_PERSON,
+  serverInstallLines,
+  serverRunLines,
   serviceRunLines,
   workloadRunLines,
   type GrantDuration,
   type ShowMeContext,
 } from "./demoRun";
 import { useReducedMotion } from "./motion";
-import { ChatScene, ConsentScene, EditorScene, FinishScene, FlowScene, RunScene, TokenScene, type FlowHop, type FlowNode } from "./scenes";
+import {
+  ChatScene,
+  ConsentScene,
+  DeployScene,
+  EditorScene,
+  FinishScene,
+  FlowScene,
+  RunScene,
+  TokenScene,
+  type FlowHop,
+  type FlowNode,
+} from "./scenes";
 
 /** How long autoplay lingers on a finished scene before moving on. */
 const AUTOPLAY_PAUSE_MS = 1200;
@@ -125,6 +138,17 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
       label: "See it in AuthSec",
       render: () => <FinishScene title={title} body={body} action={action} onAction={openInAuthSec} onReplay={replay} />,
     });
+
+    if (context.kind === "application") {
+      // Docs › Protect your MCP server (Python SDK): install, write, configure, run; then deploy it anywhere public.
+      return [
+        { label: "Install", render: ({ onDone }) => <RunScene ctx={context} lines={serverInstallLines()} emptyProject onDone={onDone} /> },
+        { label: "Write server.py", render: ({ onDone }) => <EditorScene ctx={context} typeFile="server.py" onDone={onDone} /> },
+        { label: "Add the settings", render: ({ onDone }) => <EditorScene ctx={context} typeFile=".env" onDone={onDone} /> },
+        { label: "Run it", render: ({ onDone }) => <RunScene ctx={context} lines={serverRunLines(context)} onDone={onDone} /> },
+        { label: "Deploy it anywhere", render: ({ onDone }) => <DeployScene ctx={context} onDone={onDone} /> },
+      ];
+    }
 
     if (context.kind === "agent") {
       return [

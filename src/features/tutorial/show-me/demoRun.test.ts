@@ -10,6 +10,9 @@ import {
   GRANT_DURATIONS,
   pythonProject,
   SAMPLE_PERSON,
+  serverInstallLines,
+  serverRunLines,
+  serverTools,
   serviceRunLines,
   workloadProject,
   workloadRunLines,
@@ -135,4 +138,32 @@ describe("records added to Tutorial mode", () => {
     addSampleM2MLog({ ...agent, kind: "workload", spiffeId: "spiffe://nw/ns/a/sa/b" });
     expect(db.m2mLogs[0]).toMatchObject({ subjectType: "workload", subjectId: "spiffe://nw/ns/a/sa/b" });
   });
+});
+
+describe("protecting an MCP server (Create application)", () => {
+  const app: ShowMeContext = {
+    kind: "application",
+    name: "GitHub MCP Server",
+    clientId: "",
+    appName: "GitHub MCP Server",
+    resourceUri: "https://mcp.acme.dev/mcp",
+    scopes: ["github_mcp_server:read", "github_mcp_server:write", "github_mcp_server:tools:read", "github_mcp_server:tools:write"],
+    files: [
+      { name: "server.py", language: "python", code: "mount_mcp(app, \"/mcp\", mcp, cfg)" },
+      { name: ".env", language: "dotenv", code: "AUTHSEC_RESOURCE_URI=https://mcp.acme.dev/mcp" },
+    ],
+  };
+
+  it("maps the docs' two tools to the tools:read and tools:write scopes", () => {
+    expect(serverTools(app)).toEqual([
+      { name: "add_no", description: "Add two numbers", scope: "github_mcp_server:tools:read" },
+      { name: "multiply_no", description: "Multiply two numbers", scope: "github_mcp_server:tools:write" },
+    ]);
+  });
+
+  it("runs the server with the docs' uvicorn command and installs the docs' packages", () => {
+    expect(serverRunLines(app)[0].text).toBe("uvicorn server:app --host 0.0.0.0 --port 8000");
+    expect(serverInstallLines()[0].text).toBe("pip install authsec-sdk fastapi uvicorn python-dotenv mcp");
+  });
+
 });

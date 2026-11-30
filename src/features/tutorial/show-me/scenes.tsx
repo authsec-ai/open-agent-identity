@@ -2,19 +2,24 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Bot,
+  Boxes,
+  Cloud,
   Check,
   CheckCircle2,
   Clock,
   FileCode2,
   Files,
+  Globe,
   Hourglass,
   KeyRound,
   Loader2,
   Lock,
   MessageSquare,
   Search,
+  Server,
   ShieldCheck,
   UserRound,
+  Workflow,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -131,7 +136,7 @@ function EditorFrame({
   /** Replaces the explorer (the client demo shows a chat there instead). */
   sidebar?: ReactNode;
 }) {
-  const activeFile = files.find((f) => f.name === active) ?? files[0];
+  const activeFile = files.find((f) => f.name === active) ?? files[0] ?? { name: "", language: "text", code: "" };
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[#2b2d31] shadow-lg" style={{ background: EDITOR_BG }}>
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[#2b2d31] bg-[#18191c] px-3">
@@ -203,10 +208,10 @@ function EditorFrame({
   );
 }
 
-/** Scene: the first project file is typed in, as if pasted from the console. */
-export function EditorScene({ ctx, onDone }: SceneProps) {
+/** Scene: a project file (the first, unless named) is typed in, as if pasted from the console. */
+export function EditorScene({ ctx, onDone, typeFile }: SceneProps & { typeFile?: string }) {
   const files = ctx.files;
-  const typedFile = files[0];
+  const typedFile = files.find((f) => f.name === typeFile) ?? files[0];
   const [active, setActive] = useState(typedFile.name);
   const total = typedFile.code.length;
   const chunk = Math.max(6, Math.ceil(total / 110));
@@ -263,14 +268,24 @@ function Terminal({ lines, count }: { lines: TermLine[]; count: number }) {
 }
 
 /** Scene: the code runs and the terminal (or the editor's MCP output) tells the story. */
-export function RunScene({ ctx, lines, panelTitle, onDone }: SceneProps & { lines: TermLine[]; panelTitle?: string }) {
+export function RunScene({
+  ctx,
+  lines,
+  panelTitle,
+  onDone,
+  emptyProject,
+}: SceneProps & { lines: TermLine[]; panelTitle?: string; /** Nothing written yet (the install step). */ emptyProject?: boolean }) {
   const count = useTicker(lines.length, 750, onDone);
   const main = ctx.files[0];
   return (
-    <EditorFrame ctx={ctx} files={ctx.files} active={main.name} panel={<Terminal lines={lines} count={count} />} panelTitle={panelTitle}>
-      <div className="opacity-60">
-        <HighlightedCode code={main.code} language={main.language} dark lineNumbers fontSize={12.5} />
-      </div>
+    <EditorFrame ctx={ctx} files={emptyProject ? [] : ctx.files} active={main.name} panel={<Terminal lines={lines} count={count} />} panelTitle={panelTitle}>
+      {emptyProject ? (
+        <p className="pt-10 text-center text-[13px] text-[#80868b]">An empty folder. Install the SDK first.</p>
+      ) : (
+        <div className="opacity-60">
+          <HighlightedCode code={main.code} language={main.language} dark lineNumbers fontSize={12.5} />
+        </div>
+      )}
     </EditorFrame>
   );
 }
@@ -606,6 +621,76 @@ export function FlowScene({ nodes, hops, onDone }: { nodes: FlowNode[]; hops: Fl
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// ── Deploy (last scene of the server demo) ─────────────────────────────────────
+
+/** Last scene of the server demo: run it anywhere, as long as it's publicly reachable at the Resource URI. */
+export function DeployScene({ ctx, onDone }: SceneProps) {
+  const uri = resourceUri(ctx);
+  const places: Array<{ icon: LucideIcon; title: string; detail: string; code?: string }> = [
+    { icon: Boxes, title: "Containers", detail: "Google Cloud Run, AWS App Runner or ECS, Azure Container Apps" },
+    { icon: Cloud, title: "Platforms", detail: "Render, Railway, Fly.io" },
+    { icon: Workflow, title: "Kubernetes", detail: "A Deployment and Service, with an Ingress that terminates HTTPS" },
+    { icon: Server, title: "Your own server", detail: "A VM behind nginx or Caddy with a TLS certificate" },
+    { icon: Globe, title: "Just testing?", detail: "Expose your laptop with a tunnel and use the https address it gives you", code: "ngrok http 8000" },
+  ];
+  const needs: Array<[string, ReactNode]> = [
+    ["Public HTTPS at the Resource URI", <span key="u" className="font-mono">{uri}</span>],
+    ["Its settings as secrets", "The AUTHSEC_* values in the platform's secret manager, not baked into the image"],
+    ["A way out to AuthSec", "It fetches signing keys, checks tokens and publishes its tools there"],
+  ];
+  const n = useTicker(places.length + needs.length, 550, onDone);
+  return (
+    <div className="flex h-full flex-col gap-4 overflow-auto rounded-xl border border-(--color-border-subtle) p-4 sm:p-6">
+      <div>
+        <p className="text-[16px] font-semibold text-(--color-text)">Deploy it anywhere, so it&apos;s reachable publicly</p>
+        <p className="mt-1 text-[13px] text-(--color-text-muted)">
+          AI clients reach {appName(ctx)} over the internet, so it needs a public HTTPS address. Where you run it is up to you.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {places.map((p, i) => (
+          <div
+            key={p.title}
+            className={cn(
+              "rounded-lg border border-(--color-border-subtle) px-3 py-3 transition-all duration-300",
+              n > i ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
+            )}
+          >
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-(--color-text)">
+              <p.icon className="size-4 text-(--color-primary)" /> {p.title}
+            </p>
+            <p className="mt-1 text-[12px] leading-5 text-(--color-text-muted)">{p.detail}</p>
+            {p.code ? <p className="mt-1.5 rounded-md bg-(--color-surface-subtle) px-2 py-1 font-mono text-[12px] text-(--color-text)">{p.code}</p> : null}
+          </div>
+        ))}
+      </div>
+      <div className="rounded-lg border border-(--color-border-subtle) p-3">
+        <p className="text-[12px] font-semibold tracking-wide text-(--color-text-muted) uppercase">Wherever it runs</p>
+        <ul className="mt-2 space-y-2">
+          {needs.map(([title, detail], i) => {
+            const on = n > places.length + i;
+            return (
+              <li key={title} className={cn("flex items-start gap-2 transition-opacity duration-300", on ? "opacity-100" : "opacity-30")}>
+                <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full", on ? "bg-(--color-success) text-white" : "bg-(--color-surface-subtle)")}>
+                  {on ? <Check className="size-3" /> : null}
+                </span>
+                <span className="min-w-0 text-[13px]">
+                  <span className="font-medium text-(--color-text)">{title}</span>
+                  <span className="block truncate text-[12px] text-(--color-text-muted)">{detail}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <p className="text-[12px] text-(--color-text-muted)">
+        After you create the application, its Setup page has this same Deploy step, where you can change the URL, and a check that confirms the server is
+        protected.
+      </p>
     </div>
   );
 }

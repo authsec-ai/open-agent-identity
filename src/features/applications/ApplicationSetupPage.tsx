@@ -43,6 +43,7 @@ import { useGetSDKManifestStatusQuery } from "@/app/api/setupWizardApi";
 
 import { useApplicationContext } from "./useApplicationContext";
 import { SetupStep, type SetupStepState } from "./components/SetupStep";
+import { DeployServerStep } from "./components/DeployServerStep";
 import {
   buildEnvSnippet,
   buildIntegrationPrompt,
@@ -220,8 +221,8 @@ export default function ApplicationSetupPage() {
           Set up protection
         </h2>
         <p className="text-sm text-slate-600">
-          Wire the AuthSec SDK, configure the environment for your shell, and
-          verify that unauthenticated calls fail closed.
+          Wire the AuthSec SDK, configure the environment for your shell, deploy
+          the server, and verify that unauthenticated calls fail closed.
         </p>
       </header>
 
@@ -351,9 +352,15 @@ export default function ApplicationSetupPage() {
       {/* Connector */}
       <div className="ml-[33px] h-3 w-px bg-slate-200" />
 
-      {/* ── Step 4: Verify protection ───────────────────────────────── */}
+      {/* ── Step 4: Deploy your server ──────────────────────────────── */}
+      <DeployServerStep number={4} application={application} language={language} />
+
+      {/* Connector */}
+      <div className="ml-[33px] h-3 w-px bg-slate-200" />
+
+      {/* ── Step 5: Verify protection ───────────────────────────────── */}
       <SetupStep
-        number={4}
+        number={5}
         title="Verify protection"
         state={step4State}
         summary={
