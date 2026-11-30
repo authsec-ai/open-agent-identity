@@ -8,7 +8,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, Code2, Copy, HelpCircle, X, ExternalLink } from "lucide-react";
+import { Code2, HelpCircle, X, ExternalLink } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import { cn } from "@/lib/utils";
 
 export interface HelpCodeStep {
@@ -83,63 +84,44 @@ const isGroupedSteps = (value: HelpCodeValue): value is HelpCodeGroup[] => {
   return value.length > 0 && "methodName" in value[0];
 };
 
-const CodeBlock = ({
+const SHELL_START = /^(\$ |pip3? |npm |npx |pnpm |yarn |go (get|run|mod) |curl |kubectl |helm |docker |sudo |export |cd |mkdir |git |uvicorn |python3? -m )/;
+
+/** A highlighter language for a help step: shell commands, else the tab's language. */
+function stepLanguage(code: string, tabKey: string): string {
+  const first = code.trimStart();
+  if (SHELL_START.test(first)) return "bash";
+  if (/^apiVersion:/.test(first)) return "yaml";
+  if (/^[{[]/.test(first)) return "json";
+  return tabKey;
+}
+
+/** A step heading with its code sample or screenshot. */
+const StepBlock = ({
   code,
   label,
   image,
   imageAlt,
-  onCopy,
-  copied,
+  language,
 }: {
   code?: string;
   label?: string;
   image?: string;
   imageAlt?: string;
-  onCopy?: () => void;
-  copied?: boolean;
-}) => {
-  return (
-    <div
-      className="border border-neutral-700 rounded-lg overflow-hidden bg-neutral-800 backdrop-blur-sm"
-      data-sdk-code-block="true"
-    >
-      <div className="flex items-center justify-between border-b border-neutral-700 bg-neutral-800 px-2.5 py-0.5">
-        <span className="text-[11px] font-semibold text-neutral-400">
-          {label}
-        </span>
-        <div className="flex items-center">
-          {onCopy && code && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-5 w-5 p-0 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-300"
-              onClick={onCopy}
-            >
-              {copied ? (
-                <Check className="h-2.5 w-2.5 text-green-500" />
-              ) : (
-                <Copy className="h-2.5 w-2.5" />
-              )}
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="p-3 overflow-x-auto bg-neutral-900">
-        {image ? (
-          <img
-            src={image}
-            alt={imageAlt || label || "Screenshot"}
-            className="w-full h-auto rounded border border-neutral-700"
-          />
-        ) : (
-          <pre className="text-sm font-mono text-neutral-300 whitespace-pre-wrap leading-relaxed">
-            {code}
-          </pre>
-        )}
-      </div>
-    </div>
-  );
-};
+  language: string;
+}) => (
+  <div className="space-y-1.5">
+    {label ? <p className="text-[13px] font-semibold text-(--color-text)">{label}</p> : null}
+    {image ? (
+      <img
+        src={image}
+        alt={imageAlt || label || "Screenshot"}
+        className="h-auto w-full rounded-lg border border-(--color-border-subtle)"
+      />
+    ) : code ? (
+      <CodeBlock code={code} language={stepLanguage(code, language)} />
+    ) : null}
+  </div>
+);
 
 export function FloatingHelp({
   items,
@@ -154,7 +136,6 @@ export function FloatingHelp({
   const [selectedItem, setSelectedItem] = useState<FloatingHelpItem | null>(
     null
   );
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeLanguage, setActiveLanguage] = useState(defaultLanguage);
   const [activeSubTab, setActiveSubTab] = useState<number>(0);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -194,20 +175,12 @@ export function FloatingHelp({
 
   const handleQuestionClick = (item: FloatingHelpItem) => {
     setSelectedItem(item);
-    setCopiedId(null);
     setActiveSubTab(0);
     setActiveLanguage(resolveInitialLanguage(item));
   };
 
   const handleCloseModal = () => {
     setSelectedItem(null);
-    setCopiedId(null);
-  };
-
-  const handleCopy = (code: string, id: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
   };
 
   const toggleHelp = () => {
@@ -469,25 +442,13 @@ export function FloatingHelp({
                                 className="mt-4 space-y-4"
                               >
                                 {method.steps.map((step, stepIdx) => (
-                                  <CodeBlock
+                                  <StepBlock
                                     key={stepIdx}
                                     label={step.label}
                                     code={step.code}
                                     image={step.image}
                                     imageAlt={step.imageAlt}
-                                    onCopy={
-                                      step.code
-                                        ? () =>
-                                            handleCopy(
-                                              step.code ?? "",
-                                              `${tab.key}-${methodIdx}-${stepIdx}`
-                                            )
-                                        : undefined
-                                    }
-                                    copied={
-                                      copiedId ===
-                                      `${tab.key}-${methodIdx}-${stepIdx}`
-                                    }
+                                    language={tab.key}
                                   />
                                 ))}
                               </TabsContent>
@@ -496,22 +457,13 @@ export function FloatingHelp({
                         ) : (
                           <div className="space-y-4">
                             {codeValue.map((step, index) => (
-                              <CodeBlock
+                              <StepBlock
                                 key={index}
                                 label={step.label}
                                 code={step.code}
                                 image={step.image}
                                 imageAlt={step.imageAlt}
-                                onCopy={
-                                  step.code
-                                    ? () =>
-                                        handleCopy(
-                                          step.code ?? "",
-                                          `${tab.key}-${index}`
-                                        )
-                                    : undefined
-                                }
-                                copied={copiedId === `${tab.key}-${index}`}
+                                language={tab.key}
                               />
                             ))}
                           </div>

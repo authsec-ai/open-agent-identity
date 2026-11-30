@@ -47,7 +47,6 @@ import {
   buildEnvSnippet,
   buildIntegrationPrompt,
   buildSDKContent,
-  ENV_SHELL_LABELS,
   getOSDefaultShell,
   INTEGRATION_LANGUAGE_LABELS,
   type EnvShell,
@@ -293,12 +292,11 @@ export default function ApplicationSetupPage() {
               instruction to remove legacy predefined scopes and use only
               AuthSec canonical scopes.
             </p>
-            <CodeBlock
+            <SdkCodeBlock
+              code={prompt}
+              language="prompt"
               title={`Coding-agent prompt · ${INTEGRATION_LANGUAGE_LABELS[language]}`}
-              subtitle="One prompt, every value pre-filled."
-              value={prompt}
-              onCopy={() => handleCopy(prompt, "Coding-agent prompt")}
-              compact
+              maxHeight={288}
             />
           </>
         ) : (
@@ -340,13 +338,13 @@ export default function ApplicationSetupPage() {
           onRotate={handleRotate}
           rotating={rotating}
         />
-        <CodeBlock
-          title={ENV_SHELL_LABELS[shell]}
-          subtitle="Map these into your deployment's secret manager — or paste straight into your shell."
-          value={envSnippet}
-          onCopy={() =>
-            handleCopy(envSnippet, `${ENV_SHELL_LABELS[shell]} block`)
-          }
+        <p className="text-sm text-slate-600">
+          Map these into your deployment&apos;s secret manager, or paste them straight into your shell.
+        </p>
+        <SdkCodeBlock
+          code={envSnippet}
+          language={shell}
+          title={shell === "dotenv" ? ".env" : undefined}
         />
       </SetupStep>
 
@@ -537,52 +535,6 @@ function SecretStrip({
           Rotate
         </Button>
       </div>
-    </div>
-  );
-}
-
-function CodeBlock({
-  title,
-  subtitle,
-  value,
-  onCopy,
-  compact,
-}: {
-  title: string;
-  subtitle: string;
-  value: string;
-  onCopy: () => void;
-  compact?: boolean;
-}) {
-  return (
-    <div className="overflow-hidden rounded-lg border border-[#30363d] bg-[#0d1117]">
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">
-            {title}
-          </p>
-          {subtitle ? (
-            <p className="mt-0.5 truncate text-[11px] text-slate-500">{subtitle}</p>
-          ) : null}
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onCopy}
-          className="border-white/10 bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white"
-        >
-          <Copy className="mr-1.5 size-3.5" />
-          Copy
-        </Button>
-      </div>
-      <pre
-        className={cn(
-          "overflow-auto p-4 font-mono text-[12px] leading-6 text-slate-100",
-          compact ? "max-h-[18rem]" : "max-h-[22rem]",
-        )}
-      >
-        {value}
-      </pre>
     </div>
   );
 }

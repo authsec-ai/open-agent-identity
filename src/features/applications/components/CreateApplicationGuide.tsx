@@ -5,11 +5,13 @@
  */
 
 import { useState } from "react";
-import { BookOpen, ChevronDown, Code2, ExternalLink, Workflow } from "lucide-react";
+import { BookOpen, Code2, ExternalLink, Workflow } from "lucide-react";
 
 import type { ResourceServer } from "@/app/api/resourceServersApi";
 import { DOCS, DOCS_BASE } from "@/lib/docs";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { DrawerBody, DrawerHeader } from "@/components/console/detail";
+import { RightDrawer } from "@/components/primitives/RightDrawer";
 
 import { CodeTabs } from "../../identity-wizards/components/CodeTabs";
 import type { SnippetLanguage } from "../../identity-wizards/docs";
@@ -96,34 +98,25 @@ function previewSnippets({ name, resourceUri, protectedPath, scopes }: CodePrevi
 export function ProtectCodePreview(props: CodePreviewProps) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-4 overflow-hidden rounded-lg border border-(--color-border-subtle)">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-(--color-surface-subtle)"
+    <>
+      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+        <Code2 className="size-3.5" />
+        View code
+      </Button>
+
+      <RightDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        width={720}
+        ariaTitle="The code your server will run"
+        ariaDescription="SDK sample code for this application"
       >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-(--color-surface-subtle) text-(--color-primary)">
-            <Code2 className="size-4" aria-hidden />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold text-(--color-text)">
-              {open ? "Hide the code" : "Show the code your server will run"}
-            </span>
-            <span className="block text-[12px] text-(--color-text-muted)">
-              Go, TypeScript and Python, from the AuthSec SDK docs, filled in with this form.
-            </span>
-          </span>
-        </span>
-        <ChevronDown
-          className={cn("size-4 shrink-0 text-(--color-text-muted) transition-transform duration-200", open && "rotate-180")}
-          aria-hidden
+        <DrawerHeader
+          title="The code your server will run"
+          subtitle="The SDK example from the AuthSec docs, filled in with this form."
         />
-      </button>
-      {open ? (
-        <div className="space-y-3 border-t border-(--color-border-subtle) px-4 py-4">
-          <p className="text-[12px] leading-5 text-(--color-text-muted)">
+        <DrawerBody className="space-y-4">
+          <p className="text-[13px] leading-5 text-(--color-text-muted)">
             The code reads its settings from the <span className="font-mono">.env</span> tab. After you
             create the application, the Setup step shows the same code with the real ID and one-time
             introspection secret.{" "}
@@ -138,9 +131,9 @@ export function ProtectCodePreview(props: CodePreviewProps) {
             </a>
           </p>
           <CodeTabs snippets={previewSnippets(props)} sdkDocs={SDK_DOCS} />
-        </div>
-      ) : null}
-    </div>
+        </DrawerBody>
+      </RightDrawer>
+    </>
   );
 }
 

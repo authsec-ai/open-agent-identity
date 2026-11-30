@@ -7,8 +7,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Check, Code2, Copy } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
+import { Code2 } from "lucide-react";
 
 interface SDKIntegrationDialogProps {
   open: boolean;
@@ -20,14 +20,17 @@ const sdkIntegrationSteps = {
   python: [
     {
       label: "Step 1: Install AuthSec SDK",
+      language: "bash",
       code: `pip install git+https://github.com/authsec-ai/sdk-authsec.git`,
     },
     {
       label: "Import Dependencies",
+      language: "python",
       code: `from authsec_sdk import QuickStartSVID`,
     },
     {
       label: "Example Usage",
+      language: "python",
       code: `from AuthSec_SDK import (
     mcp_tool, # unprotected tool decorator
     protected_by_AuthSec, # protected tool decorator
@@ -70,6 +73,7 @@ async def get_spire_identity(arguments: dict) -> list:
     },
     {
       label: "Main Server Entry Point",
+      language: "python",
       code: `if __name__ == "__main__":
     import sys
 
@@ -85,6 +89,7 @@ async def get_spire_identity(arguments: dict) -> list:
   typescript: [
     {
       label: "Define Types",
+      language: "typescript",
       code: `import axios from 'axios';
 
 interface CreateClientPayload {
@@ -103,6 +108,7 @@ interface ClientResponse {
     },
     {
       label: "Create Client Function",
+      language: "typescript",
       code: `async function createClient(
   token: string,
   clientName: string,
@@ -139,66 +145,26 @@ interface ClientResponse {
     },
     {
       label: "Usage",
+      language: "typescript",
       code: `const token = 'your-access-token';
 const client = await createClient(token, 'My MCP Server', 'Production MCP server');`,
     },
   ],
 };
 
-const CodeBlock = ({
-  code,
-  label,
-  onCopy,
-  copied,
-}: {
-  code: string;
-  label: string;
-  onCopy: () => void;
-  copied: boolean;
-}) => {
-  return (
-    <div
-      className="border border-neutral-700 rounded-lg overflow-hidden bg-neutral-800 backdrop-blur-sm"
-      data-sdk-code-block="true"
-    >
-      <div className="flex items-center justify-between border-b border-neutral-700 bg-neutral-800 px-2.5 py-0.5">
-        <span className="text-[11px] font-semibold text-neutral-400">
-          {label}
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-5 w-5 p-0 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-300"
-          onClick={onCopy}
-        >
-          {copied ? (
-            <Check className="h-2.5 w-2.5 text-green-500" />
-          ) : (
-            <Copy className="h-2.5 w-2.5" />
-          )}
-        </Button>
-      </div>
-      <div className="p-3 overflow-x-auto bg-neutral-900">
-        <pre className="text-sm font-mono text-neutral-300 whitespace-pre-wrap leading-relaxed">
-          {code}
-        </pre>
-      </div>
-    </div>
-  );
-};
+/** A step heading with its code sample. */
+const StepBlock = ({ label, code, language }: { label: string; code: string; language: string }) => (
+  <div className="space-y-1.5">
+    <p className="text-[13px] font-semibold text-(--color-text)">{label}</p>
+    <CodeBlock code={code} language={language} />
+  </div>
+);
 
 export function SDKIntegrationDialog({
   open,
   onOpenChange,
 }: SDKIntegrationDialogProps) {
   const [activeLanguage, setActiveLanguage] = useState("python");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopy = (code: string, id: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -231,25 +197,13 @@ export function SDKIntegrationDialog({
 
           <TabsContent value="python" className="mt-4 space-y-4">
             {sdkIntegrationSteps.python.map((step, index) => (
-              <CodeBlock
-                key={index}
-                label={step.label}
-                code={step.code}
-                onCopy={() => handleCopy(step.code, `python-${index}`)}
-                copied={copiedId === `python-${index}`}
-              />
+              <StepBlock key={index} label={step.label} code={step.code} language={step.language} />
             ))}
           </TabsContent>
 
           <TabsContent value="typescript" className="mt-4 space-y-4">
             {sdkIntegrationSteps.typescript.map((step, index) => (
-              <CodeBlock
-                key={index}
-                label={step.label}
-                code={step.code}
-                onCopy={() => handleCopy(step.code, `typescript-${index}`)}
-                copied={copiedId === `typescript-${index}`}
-              />
+              <StepBlock key={index} label={step.label} code={step.code} language={step.language} />
             ))}
           </TabsContent>
         </Tabs>

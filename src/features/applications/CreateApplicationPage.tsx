@@ -171,13 +171,17 @@ export default function CreateApplicationPage() {
         <div className="create-grid">
           <div className="create-main">
             <div className="surface">
-              <h2 className="surface-title">
-                Protected endpoint
-                <span className="help-ic" title="Keep OAuth and client details out of the first decision.">
-                  <HelpCircle className="icon-sm" />
-                </span>
-              </h2>
-              <p className="surface-sub">Keep OAuth and client details out of the first decision.</p>
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h2 className="surface-title" style={{ margin: 0 }}>
+                  Protected endpoint
+                </h2>
+                <ProtectCodePreview
+                  name={form.name}
+                  resourceUri={`${base}${path || "/mcp"}`}
+                  protectedPath={path}
+                  scopes={previewScopes}
+                />
+              </div>
               <div className="field-grid">
                 <div className="field">
                   <label className="field-label" htmlFor="fName">
@@ -233,12 +237,6 @@ export default function CreateApplicationPage() {
                   </button>
                 </div>
               </div>
-              <ProtectCodePreview
-                name={form.name}
-                resourceUri={`${base}${path || "/mcp"}`}
-                protectedPath={path}
-                scopes={previewScopes}
-              />
             </div>
 
             <div className="surface">

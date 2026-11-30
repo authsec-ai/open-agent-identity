@@ -10,7 +10,8 @@
  */
 
 import { useState } from "react";
-import { CheckCircle2, Loader2, Copy, Terminal, AlertTriangle } from "lucide-react";
+import { CheckCircle2, Loader2, Copy, AlertTriangle } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import { toast } from "react-hot-toast";
 
 import { useListRSRolesQuery } from "@/app/api/setupWizardApi";
@@ -466,27 +467,8 @@ export default function CreateAPICredentialWizard({ open, onOpenChange, rsId }: 
               )}
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs">Token request (curl)</Label>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => copyToClipboard(curlSnippet, "Snippet copied")}
-                  >
-                    <Copy className="mr-1 size-3" />
-                    Copy
-                  </Button>
-                </div>
-                <div className="rounded-md border border-slate-200 bg-slate-950">
-                  <div className="flex items-center gap-2 border-b border-slate-800 px-3 py-2">
-                    <Terminal className="size-3 text-slate-400" />
-                    <span className="text-[11px] text-slate-400">shell</span>
-                  </div>
-                  <pre className="overflow-x-auto px-3 py-3 text-[11px] text-emerald-400 leading-relaxed">
-                    {curlSnippet}
-                  </pre>
-                </div>
+                <Label className="text-xs">Token request (curl)</Label>
+                <CodeBlock code={curlSnippet} language="bash" />
               </div>
 
               {simResult && (

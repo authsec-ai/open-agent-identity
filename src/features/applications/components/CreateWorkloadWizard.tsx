@@ -10,7 +10,8 @@
  */
 
 import { useState } from "react";
-import { CheckCircle2, Copy, Cpu, Loader2, RefreshCw } from "lucide-react";
+import { CheckCircle2, Cpu, Loader2, RefreshCw } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import { toast } from "react-hot-toast";
 
 import { useListRSRolesQuery } from "@/app/api/setupWizardApi";
@@ -141,7 +142,6 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
   const [mode, setMode] = useState<WorkloadMode>("managed");
   const [state, setState] = useState<WizardState>(EMPTY);
   const [result, setResult] = useState<CreateWorkloadResponse | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const { data: rolesData } = useListRSRolesQuery(rsId, { skip: !open });
   const [createWorkload, { isLoading: creating }] = useCreateAppWorkloadMutation();
@@ -172,7 +172,6 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
     setState(EMPTY);
     setNewProvider({ name: "", issuer: "", trustDomain: "" });
     setResult(null);
-    setCopied(false);
     onOpenChange(false);
   };
 
@@ -230,14 +229,6 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
       const e = err as { data?: { error?: string } };
       toast.error(e?.data?.error ?? "Failed to register workload.");
     }
-  };
-
-  const copySnippet = () => {
-    if (!result?.install_snippet) return;
-    navigator.clipboard.writeText(result.install_snippet).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
   };
 
   const roleLabel = (name: string) => {
@@ -527,23 +518,10 @@ export default function CreateWorkloadWizard({ open, onOpenChange, rsId }: Props
               )}
 
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Install snippet
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 gap-1 px-2 text-xs"
-                    onClick={copySnippet}
-                  >
-                    <Copy className="size-3" />
-                    {copied ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-                <pre className="rounded-md bg-muted p-3 text-[11px] leading-relaxed overflow-x-auto whitespace-pre-wrap">
-                  {result.install_snippet}
-                </pre>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Install snippet
+                </p>
+                <CodeBlock code={result.install_snippet} language="bash" />
               </div>
 
               <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">

@@ -9,7 +9,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { CodeBlock } from "@/components/ui/code-block";
 import { SPIRE_FAQ_DATA } from "./spire-faq-data";
 
 interface SPIREAgentFAQDialogProps {
@@ -18,58 +19,43 @@ interface SPIREAgentFAQDialogProps {
   isFetching?: boolean;
 }
 
-// CodeBlock component for displaying code snippets or images
-const CodeBlock = ({
-  code,
-  label,
-  onCopy,
-  copied,
-  image,
-  imageAlt,
-}: {
-  code?: string;
-  label?: string;
-  onCopy?: () => void;
-  copied?: boolean;
-  image?: string;
-  imageAlt?: string;
-}) => {
+/** The file a step's label names ("File: web-service/app.py"), if any. */
+function fileFromLabel(label?: string): string | undefined {
+  const m = label?.match(/^File:\s*(\S+)/);
+  return m?.[1];
+}
+
+/** A highlighter language for a step, from the file it names or the code itself. */
+function languageFor(code: string, file?: string): string {
+  if (file) {
+    if (/\.py$/.test(file)) return "python";
+    if (/Dockerfile$/.test(file)) return "dockerfile";
+    if (/\.ya?ml$/.test(file)) return "yaml";
+    if (/\.json$/.test(file)) return "json";
+    return "text";
+  }
+  const first = code.trimStart();
+  if (/^apiVersion:/.test(first)) return "yaml";
+  if (/^[{[]/.test(first)) return "json";
+  if (/^\d+\.\s/.test(first) || /^spiffe:\/\//.test(first) || /[├└]/.test(code)) return "text";
+  return "bash";
+}
+
+/** A step heading with its code sample or screenshot. */
+const StepBlock = ({ label, code, image, imageAlt }: { label?: string; code?: string; image?: string; imageAlt?: string }) => {
+  const file = fileFromLabel(label);
   return (
-    <div className="border border-neutral-700 rounded-lg overflow-hidden bg-neutral-800 backdrop-blur-sm">
-      <div className="flex items-center justify-between border-b border-neutral-700 bg-neutral-800 px-2.5 py-0.5">
-        <span className="text-[11px] font-semibold text-neutral-400">
-          {label}
-        </span>
-        <div className="flex items-center">
-          {onCopy && code && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-5 w-5 p-0 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-300"
-              onClick={onCopy}
-            >
-              {copied ? (
-                <Check className="h-2.5 w-2.5 text-green-500" />
-              ) : (
-                <Copy className="h-2.5 w-2.5" />
-              )}
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="p-3 overflow-x-auto bg-neutral-900">
-        {image ? (
-          <img
-            src={image}
-            alt={imageAlt || label || "Screenshot"}
-            className="w-full h-auto rounded border border-neutral-700"
-          />
-        ) : (
-          <pre className="text-sm font-mono text-neutral-300 whitespace-pre-wrap leading-relaxed">
-            {code}
-          </pre>
-        )}
-      </div>
+    <div className="space-y-1.5">
+      {label ? <p className="text-[13px] font-semibold text-(--color-text)">{label}</p> : null}
+      {image ? (
+        <img
+          src={image}
+          alt={imageAlt || label || "Screenshot"}
+          className="h-auto w-full rounded-lg border border-(--color-border-subtle)"
+        />
+      ) : code ? (
+        <CodeBlock code={code} language={languageFor(code, file)} title={file} />
+      ) : null}
     </div>
   );
 };
@@ -80,13 +66,6 @@ export function SPIREAgentFAQDialog({
   isFetching = false,
 }: SPIREAgentFAQDialogProps) {
   const [activeSubTab, setActiveSubTab] = useState<number>(0);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopy = (code: string, id: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
 
   // Prevent closing via backdrop or escape key
   const handleOpenChange = (isOpen: boolean) => {
@@ -148,22 +127,12 @@ export function SPIREAgentFAQDialog({
                 <div key={methodIdx} className="space-y-4">
                   <h3 className="font-semibold text-sm">{method.methodName}</h3>
                   {method.steps.map((step, stepIdx) => (
-                    <CodeBlock
+                    <StepBlock
                       key={stepIdx}
                       label={step.label}
                       code={step.code}
                       image={step.image}
                       imageAlt={step.imageAlt}
-                      onCopy={
-                        step.code
-                          ? () =>
-                              handleCopy(
-                                step.code!,
-                                `${faqIdx}-${methodIdx}-${stepIdx}`
-                              )
-                          : undefined
-                      }
-                      copied={copiedId === `${faqIdx}-${methodIdx}-${stepIdx}`}
                     />
                   ))}
                 </div>
