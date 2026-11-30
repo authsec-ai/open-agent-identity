@@ -628,6 +628,50 @@ export interface ServerTool {
   scope: string;
 }
 
+/** Scene: the server goes online, and its address has to match AuthSec's Resource URI and the .env. */
+export function DeployScene({ ctx, onDone }: SceneProps) {
+  const uri = resourceUri(ctx);
+  const rows: Array<[string, string]> = [
+    ["Deployed at", "Your platform, behind HTTPS (or a tunnel while testing)"],
+    ["Resource URI in AuthSec", "Set on the Setup page's Deploy step"],
+    ["AUTHSEC_RESOURCE_URI", "In the server's .env / secret manager"],
+  ];
+  const n = useTicker(rows.length + 1, 1100, onDone);
+  return (
+    <div className="flex h-full flex-col justify-center gap-4 overflow-auto rounded-xl border border-(--color-border-subtle) p-4 sm:p-6">
+      <div>
+        <p className="text-[15px] font-semibold text-(--color-text)">Put {appName(ctx)} online</p>
+        <p className="mt-1 text-[13px] text-(--color-text-muted)">
+          Tokens are issued for one exact address. These three have to be the same, scheme, host and path, or every call fails with invalid_audience.
+        </p>
+      </div>
+      <ol className="grid gap-2">
+        {rows.map(([title, where], i) => (
+          <li
+            key={title}
+            className={cn(
+              "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-3 transition-all duration-300",
+              n > i ? "border-(--color-primary) bg-(--color-primary-soft) opacity-100" : "border-(--color-border-subtle) opacity-40",
+            )}
+          >
+            <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold", n > i ? "bg-(--color-primary) text-white" : "bg-(--color-surface-subtle) text-(--color-text-muted)")}>
+              {n > i ? <Check className="size-3.5" /> : i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-medium text-(--color-text)">{title}</span>
+              <span className="block text-[12px] text-(--color-text-muted)">{where}</span>
+            </span>
+            <span className="ml-auto max-w-full truncate font-mono text-[12.5px] text-(--color-text)">{uri}</span>
+          </li>
+        ))}
+      </ol>
+      <p className={cn("flex items-center gap-1.5 text-[13px] font-medium transition-opacity duration-300", n > rows.length ? "text-(--color-success-text) opacity-100" : "opacity-0")}>
+        <CheckCircle2 className="size-4" /> All three match. Clients can now find AuthSec through this server.
+      </p>
+    </div>
+  );
+}
+
 /** Scene: the application's Tools tab, where the manifest's tools get their scopes. */
 export function ToolsScene({ ctx, tools, onDone }: SceneProps & { tools: ServerTool[] }) {
   // Beat 1: the tools arrive from the manifest. Then each suggestion is applied in turn.

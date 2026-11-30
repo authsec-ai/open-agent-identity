@@ -31,6 +31,7 @@ import { useReducedMotion } from "./motion";
 import {
   ChatScene,
   ConsentScene,
+  DeployScene,
   EditorScene,
   FinishScene,
   FlowScene,
@@ -156,12 +157,13 @@ function ShowMeHowDialog({ context, onClose, onLeave }: { context: ShowMeContext
         { label: "Write server.py", render: ({ onDone }) => <EditorScene ctx={context} typeFile="server.py" onDone={onDone} /> },
         { label: "Add the settings", render: ({ onDone }) => <EditorScene ctx={context} typeFile=".env" onDone={onDone} /> },
         { label: "Run it", render: ({ onDone }) => <RunScene ctx={context} lines={serverRunLines(context)} onDone={onDone} /> },
+        { label: "Deploy it", render: ({ onDone }) => <DeployScene ctx={context} onDone={onDone} /> },
         { label: "Verify", render: ({ onDone }) => <RunScene ctx={context} lines={serverVerifyLines(context, context.issuer ?? "https://app.authsec.ai")} onDone={onDone} /> },
         { label: "Map the tools", render: ({ onDone }) => <ToolsScene ctx={context} tools={tools} onDone={onDone} /> },
         { label: "The three gates", render: ({ onDone }) => <GatesScene tools={tools} onDone={onDone} /> },
         finish(
           `That's how ${appName(context)} gets protected`,
-          `The SDK published the server's metadata and tools at startup, the tools got their scopes on the Tools tab, and from then on every call passes the three gates before your code runs. ${appName(context)} and its tools are now in the sample workspace.`,
+          `The SDK published the server's metadata and tools at startup, the server went online at its Resource URI, the tools got their scopes on the Tools tab, and from then on every call passes the three gates before your code runs. ${appName(context)} and its tools are now in the sample workspace.`,
           "See it on the Tools tab",
         ),
       ];
