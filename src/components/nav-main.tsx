@@ -27,6 +27,7 @@ const ACTIVE_NAV =
 export function NavMain({
   items,
   title,
+  tourId,
 }: {
   items: {
     title: string;
@@ -40,13 +41,15 @@ export function NavMain({
     tag?: string;
   }[];
   title?: string;
+  /** Marks the group for the product tour ([data-tour-id]). */
+  tourId?: string;
 }) {
   return (
-    <SidebarGroup>
+    <SidebarGroup data-tour-id={tourId}>
       {title && <SidebarGroupLabel>{title}</SidebarGroupLabel>}
       <SidebarMenu>
         {items.map((item) => (
-          <SidebarMenuItem key={item.title}>
+          <SidebarMenuItem key={item.title} data-tour-id={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}>
             <SidebarMenuButton
               tooltip={item.tag ? `${item.title} (${item.tag})` : item.title}
               isActive={item.isActive}

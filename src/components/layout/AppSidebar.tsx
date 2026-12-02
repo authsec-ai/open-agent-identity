@@ -284,11 +284,11 @@ export function AppSidebar({
 
       <SidebarContent>
         <NavMain items={nav.dashboard} />
-        <NavMain title="Workspace" items={nav.objects} />
-        <NavMain title="Authz" items={nav.authz} />
-        <NavMain title="Configure" items={nav.configure} />
-        <NavMain title="Monitor" items={nav.monitor} />
-        <NavMain title="Settings" items={nav.settings} />
+        <NavMain title="Workspace" items={nav.objects} tourId="nav-group-workspace" />
+        <NavMain title="Authz" items={nav.authz} tourId="nav-group-authz" />
+        <NavMain title="Configure" items={nav.configure} tourId="nav-group-configure" />
+        <NavMain title="Monitor" items={nav.monitor} tourId="nav-group-monitor" />
+        <NavMain title="Settings" items={nav.settings} tourId="nav-group-settings" />
       </SidebarContent>
 
       <SidebarFooter className="mt-auto gap-0 border-t border-[var(--app-shell-border)]">

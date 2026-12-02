@@ -5,6 +5,87 @@ import type { TourConfig } from "../types";
  * Add new tours here to make them available across the application
  */
 export const TOUR_REGISTRY: Record<string, TourConfig> = {
+  /**
+   * The first-login product tour: a short walk round the console, one area at a
+   * time. Starts by itself once per person and workspace; replayed from the
+   * user menu. A step whose element isn't on screen (a collapsed sidebar on a
+   * phone, a page without a Docs button) is passed over.
+   */
+  "console-onboarding": {
+    tourId: "console-onboarding",
+    pageId: "dashboard",
+    autoStart: true,
+    priority: 100,
+    steps: [
+      {
+        id: "welcome",
+        heading: "Welcome to AuthSec",
+        description:
+          "AuthSec sits in front of your MCP servers and APIs and decides which people, AI agents and services may call them. Here's a one-minute look around.",
+        position: "center",
+      },
+      {
+        id: "applications",
+        target: '[data-tour-id="nav-applications"]',
+        heading: "Start with an application",
+        description:
+          "Register the MCP server or API you want to protect. AuthSec then gives it sign-in, permissions and logs, and walks you through setup.",
+        position: "right",
+        spotlightPadding: 4,
+      },
+      {
+        id: "workspace",
+        target: '[data-tour-id="nav-group-workspace"]',
+        heading: "Who can call it",
+        description:
+          "Users are people. Service accounts are your own software. Agents act for a signed-in person. Clients are the apps, like VS Code or Claude, that connect.",
+        position: "right",
+        spotlightPadding: 4,
+      },
+      {
+        id: "authz",
+        target: '[data-tour-id="nav-group-authz"]',
+        heading: "What they're allowed to do",
+        description:
+          "Scopes are permissions, roles bundle scopes together, and assignments give roles to people and machines.",
+        position: "right",
+        spotlightPadding: 4,
+      },
+      {
+        id: "monitor",
+        target: '[data-tour-id="nav-group-monitor"]',
+        heading: "See every call",
+        description: "Sign-ins, admin changes and machine-to-machine token requests, each with who did it and whether it was allowed.",
+        position: "right",
+        spotlightPadding: 4,
+      },
+      {
+        id: "docs",
+        target: '[data-tour-id="page-docs"]',
+        heading: "Docs for the page you're on",
+        description: "Every page links straight to its own guide, so the answer is one click away.",
+        position: "bottom",
+        spotlightPadding: 4,
+      },
+      {
+        id: "try-sample",
+        target: '[data-tour-id="try-sample"]',
+        heading: "Try it with sample data",
+        description:
+          "Provision a test app to explore a ready-made workspace with a protected MCP server. Nothing you do there touches your real data.",
+        position: "bottom",
+        spotlightPadding: 4,
+      },
+      {
+        id: "account",
+        target: '[data-tour-id="user-menu"]',
+        heading: "Your account and workspaces",
+        description: "Switch workspaces and sign out here. You can also take this tour again any time.",
+        position: "right",
+        spotlightPadding: 4,
+      },
+    ],
+  },
   "clients-onboarding": {
     tourId: "clients-onboarding",
     pageId: "clients",

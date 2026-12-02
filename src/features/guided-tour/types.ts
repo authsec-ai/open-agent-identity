@@ -12,8 +12,11 @@ export interface TourStep {
   /** Unique identifier for this step */
   id: string;
 
-  /** Target element to highlight - either a React ref or a CSS selector (data-tour-id) */
-  target: RefObject<HTMLElement> | string;
+  /**
+   * Target element to highlight - either a React ref or a CSS selector (data-tour-id).
+   * Leave it out for a step shown in the middle of the screen (a welcome or a wrap-up).
+   */
+  target?: RefObject<HTMLElement> | string;
 
   /** Heading text shown in the content card */
   heading: string;

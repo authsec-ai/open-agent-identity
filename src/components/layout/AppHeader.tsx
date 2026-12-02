@@ -124,7 +124,9 @@ export function AppHeader({ onRightSidebarToggle: _onRightSidebarToggle, isRight
           {/* Divides search from the theme toggle; with no search there is nothing to divide. */}
 
           {/* <TutorialModeToggle /> */}
-          <ProvisionTestAppButton placement="header" />
+          <span data-tour-id="try-sample" className="inline-flex">
+            <ProvisionTestAppButton placement="header" />
+          </span>
 
           {/* Theme toggle */}
           <ModeToggle />

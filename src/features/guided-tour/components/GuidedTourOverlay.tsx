@@ -1,280 +1,189 @@
-import { useEffect, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { useGuidedTour } from '../hooks/useGuidedTour';
-import { GuidedTourSpotlight } from './GuidedTourSpotlight';
-import { GuidedTourContent } from './GuidedTourContent';
-import type { SpotlightPosition, ContentPosition } from '../types';
-import {
-  calculateSpotlightPosition,
-  calculateContentPosition,
-  scrollIntoViewIfNeeded,
-  isElementVisible,
-} from '../utils/positioning';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { useGuidedTour } from "../hooks/useGuidedTour";
+import type { SpotlightPosition } from "../types";
+import { placeCoachmark, type CoachmarkPlacement, type Side } from "../utils/coachmark";
+import { calculateSpotlightPosition, getTargetElement, scrollIntoViewIfNeeded } from "../utils/positioning";
+import { GuidedTourContent } from "./GuidedTourContent";
+import { GuidedTourSpotlight } from "./GuidedTourSpotlight";
+
+function sameRect(a: SpotlightPosition | null, b: SpotlightPosition | null): boolean {
+  if (!a || !b) return a === b;
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.borderRadius === b.borderRadius;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return reduced;
+}
 
 /**
- * Main overlay component that renders the guided tour
- * Portal-based, full-screen overlay with backdrop, spotlight, and content
+ * The guided tour on screen: the page dimmed except a rounded hole around the
+ * step's element, a blue outline around that hole, and a coachmark card beside
+ * it. A step without a target shows the card in the middle of the screen.
  */
 export function GuidedTourOverlay() {
-  const {
-    isActive,
-    currentStep,
-    nextStep,
-    skipTour,
-    dismissTour,
-    previousStep,
-    getCurrentTourConfig,
-    getCurrentStepConfig,
-  } = useGuidedTour();
-
-  const [spotlightPos, setSpotlightPos] = useState<SpotlightPosition | null>(null);
-  const [contentPos, setContentPos] = useState<ContentPosition | null>(null);
-  const [mounted, setMounted] = useState(false);
-
+  const { isActive, currentStep, nextStep, skipTour, previousStep, getCurrentTourConfig, getCurrentStepConfig } = useGuidedTour();
   const tourConfig = getCurrentTourConfig();
   const stepConfig = getCurrentStepConfig();
+  const reducedMotion = usePrefersReducedMotion();
 
-  /**
-   * Calculate and update positions
-   */
-  const updatePositions = useCallback(() => {
-    if (!stepConfig) return;
+  const [hole, setHole] = useState<SpotlightPosition | null>(null);
+  const [placement, setPlacement] = useState<CoachmarkPlacement | null>(null);
+  const [ready, setReady] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
-    // Check if target element is visible
-    if (!isElementVisible(stepConfig.target)) {
-      console.warn('[GuidedTour] Target element is not visible');
-      // Skip to next step or complete tour if element not found
-      nextStep();
-      return;
-    }
+  const centered = !stepConfig?.target || stepConfig.position === "center";
 
-    // Scroll target into view if needed
-    scrollIntoViewIfNeeded(stepConfig.target);
-
-    // Calculate spotlight position
-    const spotlight = calculateSpotlightPosition(
-      stepConfig.target,
-      stepConfig.spotlightPadding || 8
-    );
-
-    if (!spotlight) {
-      console.warn('[GuidedTour] Could not calculate spotlight position');
-      // Skip to next step if target not found
-      nextStep();
-      return;
-    }
-
-    // Calculate content position
-    const content = calculateContentPosition(
-      stepConfig,
-      spotlight,
-      window.innerWidth,
-      window.innerHeight
-    );
-
-    setSpotlightPos(spotlight);
-    setContentPos(content);
-  }, [stepConfig, nextStep]);
-
-  /**
-   * Update positions when step changes or window resizes
-   */
+  // Find the element, bring it into view, then follow it every frame: the
+  // sidebar animates and pages re-render, so a one-off measurement drifts.
   useEffect(() => {
-    if (!isActive || !stepConfig) {
+    if (!isActive || !stepConfig) return;
+    setReady(false);
+    setHole(null);
+    if (centered) {
+      setReady(true);
       return;
     }
+    const target = stepConfig.target!;
+    let frame = 0;
+    let missingFrames = 0;
+    let started = false;
 
-    // Initial position calculation with small delay to ensure DOM is ready
-    const timeoutId = setTimeout(() => {
-      updatePositions();
-    }, 50);
-
-    // Recalculate on window resize
-    const handleResize = () => {
-      updatePositions();
+    const tick = () => {
+      const el = getTargetElement(target);
+      const visible = el && el.getClientRects().length > 0;
+      if (!visible) {
+        // Give a lazily rendered element a moment; then move on rather than hang.
+        missingFrames += 1;
+        if (missingFrames > 90) {
+          nextStep();
+          return;
+        }
+      } else {
+        if (!started) {
+          scrollIntoViewIfNeeded(target);
+          started = true;
+        }
+        const next = calculateSpotlightPosition(target, stepConfig.spotlightPadding ?? 6);
+        setHole((prev) => (sameRect(prev, next) ? prev : next));
+        setReady(true);
+      }
+      frame = requestAnimationFrame(tick);
     };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [isActive, stepConfig, centered, nextStep]);
 
-    window.addEventListener('resize', handleResize);
+  // Place the card once its real size is known, and again whenever the hole moves.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const size = { width: card.offsetWidth, height: card.offsetHeight };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (centered || !hole) {
+      setPlacement({ side: "bottom", left: (vw - size.width) / 2, top: (vh - size.height) / 2 });
+      return;
+    }
+    const preferred: Side = stepConfig?.position && stepConfig.position !== "center" ? stepConfig.position : "right";
+    setPlacement(
+      placeCoachmark({ x: hole.x, y: hole.y, width: hole.width, height: hole.height }, size, vw, vh, preferred),
+    );
+  }, [hole, centered, stepConfig, ready, currentStep]);
 
-    return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [isActive, stepConfig, currentStep, updatePositions]);
-
-  /**
-   * Handle ESC key to dismiss tour
-   */
+  // Keyboard: → or Enter for next, ← for back, Esc to skip.
   useEffect(() => {
     if (!isActive) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
         skipTour();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        nextStep();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        previousStep();
       }
     };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isActive, skipTour, nextStep, previousStep]);
 
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isActive, skipTour]);
-
-  /**
-   * Prevent body scroll when tour is active
-   */
+  // The page behind stays put while the tour is open.
   useEffect(() => {
-    if (isActive) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-
+    if (!isActive) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = prev;
     };
   }, [isActive]);
 
-  /**
-   * Set mounted state for portal
-   */
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  /**
-   * Handle backdrop click (dismiss tour)
-   * Only dismiss if clicking on the dark overlay, not the spotlight area
-   */
-  const handleBackdropClick = useCallback((e: React.MouseEvent) => {
-    if (!spotlightPos) return;
-
-    const clickX = e.clientX;
-    const clickY = e.clientY;
-
-    // Check if click is inside spotlight area
-    const isInsideSpotlight =
-      clickX >= spotlightPos.x &&
-      clickX <= spotlightPos.x + spotlightPos.width &&
-      clickY >= spotlightPos.y &&
-      clickY <= spotlightPos.y + spotlightPos.height;
-
-    // Only skip tour if clicking outside spotlight
-    if (!isInsideSpotlight) {
-      skipTour();
-    }
-  }, [skipTour, spotlightPos]);
-
-  /**
-   * Prevent clicks on content card from closing overlay
-   */
-  const handleContentClick = useCallback((e: React.MouseEvent) => {
+  // Clicks on the dimmed page are swallowed: the tour ends only by Skip or Esc,
+  // so a stray click doesn't lose someone's place.
+  const swallow = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
     e.stopPropagation();
   }, []);
 
-  if (!mounted) return null;
+  if (!isActive || !tourConfig || !stepConfig || !ready) return null;
 
+  const transition = reducedMotion ? "none" : "opacity 200ms ease-out";
   return createPortal(
-    <AnimatePresence>
-      {isActive && tourConfig && stepConfig && spotlightPos && contentPos && (
-        <motion.div
-          className="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3, ease: 'easeOut' }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="guided-tour-heading"
-          aria-describedby="guided-tour-description"
-        >
-          {/* Clickable backdrop - dismiss tour when clicking dark areas */}
-          <div
-            className="absolute inset-0 pointer-events-auto"
-            onClick={handleBackdropClick}
-          >
-            {/* SVG mask for spotlight cutout effect with backdrop filter */}
-            <svg
-              className="absolute inset-0 pointer-events-none"
-              style={{ width: '100%', height: '100%' }}
-            >
-              <defs>
-                <mask id="spotlight-mask">
-                  {/* White background - will show the overlay */}
-                  <rect width="100%" height="100%" fill="white" />
-                  {/* Black cutout - will be transparent (shows page content) */}
-                  <rect
-                    x={spotlightPos.x}
-                    y={spotlightPos.y}
-                    width={spotlightPos.width}
-                    height={spotlightPos.height}
-                    rx={spotlightPos.borderRadius}
-                    fill="black"
-                  />
-                </mask>
-                {/* Blur filter for backdrop */}
-                <filter id="backdrop-blur">
-                  <feGaussianBlur in="SourceGraphic" stdDeviation="3" />
-                </filter>
-              </defs>
-
-              {/* Blurred background layer */}
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-labelledby="guided-tour-heading" aria-describedby="guided-tour-description">
+      <svg className="absolute inset-0 h-full w-full" onClick={swallow} aria-hidden>
+        <defs>
+          <mask id="guided-tour-hole">
+            <rect width="100%" height="100%" fill="white" />
+            {hole ? (
               <rect
-                width="100%"
-                height="100%"
-                fill="rgba(23, 37, 84, 0.75)"
-                filter="url(#backdrop-blur)"
-                mask="url(#spotlight-mask)"
+                x={hole.x}
+                y={hole.y}
+                width={hole.width}
+                height={hole.height}
+                rx={hole.borderRadius}
+                fill="black"
+                style={{ transition: reducedMotion ? "none" : "all 250ms ease-out" }}
               />
+            ) : null}
+          </mask>
+        </defs>
+        <rect width="100%" height="100%" fill="rgba(2, 6, 23, 0.62)" mask="url(#guided-tour-hole)" />
+      </svg>
 
-              {/* Solid overlay on top for darker effect */}
-              <rect
-                width="100%"
-                height="100%"
-                fill="rgba(23, 37, 84, 0.3)"
-                mask="url(#spotlight-mask)"
-              />
-            </svg>
-          </div>
+      {hole ? <GuidedTourSpotlight position={hole} animate={!reducedMotion} /> : null}
 
-          {/* Transparent area over spotlight - allows clicks through to button */}
-          <div
-            className="absolute"
-            style={{
-              left: spotlightPos.x,
-              top: spotlightPos.y,
-              width: spotlightPos.width,
-              height: spotlightPos.height,
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          />
-
-          {/* Spotlight border highlight */}
-          <div onClick={handleContentClick} style={{ pointerEvents: 'none' }}>
-            <GuidedTourSpotlight position={spotlightPos} />
-          </div>
-
-          {/* Content Card */}
-          <div onClick={handleContentClick} style={{ pointerEvents: 'auto' }}>
-            <GuidedTourContent
-              heading={stepConfig.heading}
-              description={stepConfig.description}
-              currentStep={currentStep}
-              totalSteps={tourConfig.steps.length}
-              position={contentPos}
-              onNext={nextStep}
-              onSkip={skipTour}
-              onClose={() => dismissTour(false)}
-              showPrevious={currentStep > 0}
-              onPrevious={previousStep}
-            />
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body
+      <div
+        ref={cardRef}
+        className="absolute"
+        style={{
+          left: placement?.left ?? -9999,
+          top: placement?.top ?? -9999,
+          opacity: placement ? 1 : 0,
+          transition,
+        }}
+      >
+        <GuidedTourContent
+          key={`${tourConfig.tourId}-${currentStep}`}
+          heading={stepConfig.heading}
+          description={stepConfig.description}
+          currentStep={currentStep}
+          totalSteps={tourConfig.steps.length}
+          onNext={nextStep}
+          onSkip={skipTour}
+        />
+      </div>
+    </div>,
+    document.body,
   );
 }

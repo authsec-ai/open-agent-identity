@@ -9,7 +9,7 @@ export function PageDocsLink() {
   const href = docsForPath(pathname);
   if (!href) return null;
   return (
-    <Button variant="outline" asChild>
+    <Button variant="outline" asChild data-tour-id="page-docs">
       <a href={href} target="_blank" rel="noreferrer" aria-label="Documentation for this page (opens in a new tab)">
         <ExternalLink className="mr-1.5 size-3.5" />
         Docs

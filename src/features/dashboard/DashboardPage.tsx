@@ -34,6 +34,7 @@ import { resolveWorkspaceId } from "@/utils/workspace";
 import { cn } from "@/lib/utils";
 import { ConsolePage } from "@/components/console/ConsolePage";
 import { MetricStrip } from "@/components/console/MetricStrip";
+import { TOUR_REGISTRY, useTourStep } from "@/features/guided-tour";
 
 /* ─────────────────────────────── tile primitives ─────────────────────────── */
 
@@ -100,6 +101,9 @@ function QuickStartTile({ icon: Icon, label, description, to, done }: QuickStart
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  // First visit: the product tour of the console. Once per person and workspace;
+  // skipped in Tutorial mode, which has its own walkthroughs.
+  useTourStep({ tourConfig: TOUR_REGISTRY["console-onboarding"], autoStartDelay: 1200 });
 
   // Hero metric sources — lightweight list queries already used elsewhere.
   const workspaceId = resolveWorkspaceId();

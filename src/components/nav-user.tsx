@@ -2,11 +2,13 @@ import {
   ChevronsUpDown,
   LogOut,
   Mic,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/auth/context/AuthContext";
 import { WorkspaceSwitcherItems } from "@/components/workspace-switcher";
 import { useNavigate } from "react-router-dom";
 import { useRbacAudience } from "@/contexts/RbacAudienceContext";
+import { useGuidedTour } from "@/features/guided-tour";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -39,6 +41,14 @@ export function NavUser({
   const navigate = useNavigate();
   const { user: authUser, signOut } = useAuth();
   const { isAdmin } = useRbacAudience();
+  const { resetTour, startTour } = useGuidedTour();
+
+  // Replays the first-login tour. Waits a beat so the menu has closed and the
+  // sidebar the tour points at is back on screen.
+  const replayTour = () => {
+    resetTour("console-onboarding");
+    window.setTimeout(() => startTour("console-onboarding"), 250);
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -58,6 +68,7 @@ export function NavUser({
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
+              data-tour-id="user-menu"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center"
               tooltip={isCollapsed ? displayName : undefined}
             >
@@ -124,6 +135,12 @@ export function NavUser({
                 <DropdownMenuSeparator />
               </>
             )}
+
+            <DropdownMenuItem onClick={replayTour} className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              <span>Take the product tour</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
 
             <DropdownMenuItem onClick={handleSignOut} className="text-red-600 focus:text-red-600">
               <LogOut />
