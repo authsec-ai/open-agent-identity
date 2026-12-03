@@ -10,7 +10,7 @@ const wholePage = (heading: RegExp) => () => {
   const h2 = withText("[data-main-content-area] h2", heading)();
   return h2?.closest("header")?.parentElement ?? h2;
 };
-const SETUP_PAGE = wholePage(/^Set up protection$/);
+const SETUP_PAGE = wholePage(/^Connect your server$/);
 const ACCESS_PAGE = wholePage(/^Assign access$/);
 
 export const SAMPLE_WALKTHROUGH: Walkthrough = {

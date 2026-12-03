@@ -30,6 +30,39 @@ SyntaxHighlighter.registerLanguage("python", python);
 SyntaxHighlighter.registerLanguage("typescript", typescript);
 SyntaxHighlighter.registerLanguage("yaml", yaml);
 
+/**
+ * Coding-agent prompts are Markdown-ish prose: headings, lists, links, `code`,
+ * AUTHSEC_* setting names, and fenced code samples. This colours those parts,
+ * and the fenced samples in their own language. Registered after go, python,
+ * typescript and bash, which it embeds.
+ */
+type PrismLike = { languages: Record<string, unknown> };
+function promptGrammar(Prism: PrismLike) {
+  const fenced = (lang: string) => ({
+    pattern: new RegExp(`^\`\`\`${lang}\\n[\\s\\S]*?^\`\`\`$`, "m"),
+    greedy: true,
+    inside: {
+      fence: { pattern: /^```\w*$/m, alias: "punctuation" },
+      rest: Prism.languages[lang],
+    },
+  });
+  Prism.languages.prompt = {
+    "code-go": fenced("go"),
+    "code-python": fenced("python"),
+    "code-typescript": fenced("typescript"),
+    "code-bash": fenced("bash"),
+    heading: { pattern: /^#{1,6} .+$/m, alias: "title" },
+    "list-marker": { pattern: /^\s*(?:[-*]|\d+\.)(?=\s)/m, alias: "number" },
+    "inline-code": { pattern: /`[^`\n]+`/, greedy: true, alias: "string" },
+    url: { pattern: /https?:\/\/[^\s)`'",]+/, alias: "link" },
+    "env-var": { pattern: /\bAUTHSEC_[A-Z_]+\b/, alias: "variable" },
+    emphasis: { pattern: /\b(?:MUST|Never|Don't|Do not)\b/, alias: "important" },
+  };
+}
+promptGrammar.displayName = "prompt";
+promptGrammar.aliases = [] as string[];
+SyntaxHighlighter.registerLanguage("prompt", promptGrammar);
+
 /** Display names and highlighter grammars for the languages the console shows. */
 const LANGUAGES: Record<string, { label: string; grammar: string }> = {
   bash: { label: "Terminal", grammar: "bash" },
@@ -48,7 +81,7 @@ const LANGUAGES: Record<string, { label: string; grammar: string }> = {
   xml: { label: "XML", grammar: "markup" },
   dockerfile: { label: "Dockerfile", grammar: "docker" },
   text: { label: "Text", grammar: "text" },
-  prompt: { label: "Prompt", grammar: "text" },
+  prompt: { label: "Prompt", grammar: "prompt" },
 };
 
 const SHELL = new Set(["bash", "shell", "powershell", "pwsh", "cmd"]);
@@ -124,6 +157,10 @@ function prismStyle(p: Palette): Record<string, CSSProperties> {
     variable: { color: p.attr },
     section: { color: p.keyword },
     tag: { color: p.keyword },
+    // Prompts (see promptGrammar)
+    title: { color: p.keyword, fontWeight: 600 },
+    link: { color: p.attr, textDecoration: "underline", textUnderlineOffset: "2px" },
+    important: { color: p.type, fontWeight: 600 },
   };
 }
 
@@ -224,11 +261,14 @@ export function CodeBlock({ code, language, title, lineNumbers = false, maxHeigh
             overflow: "visible",
             ...(WRAP.has(language) ? { whiteSpace: "pre-wrap", wordBreak: "break-word" } : {}),
           }}
-          wrapLongLines={WRAP.has(language)}
+          // The highlighter's line wrapping flattens nested tokens and drops their colours, which
+          // would leave a prompt's embedded code samples uncoloured; prompts wrap with CSS instead.
+          wrapLongLines={WRAP.has(language) && language !== "prompt"}
           codeTagProps={{
             style: {
               fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
               background: "transparent",
+              ...(WRAP.has(language) ? { whiteSpace: "pre-wrap", wordBreak: "break-word" } : {}),
             },
           }}
         >

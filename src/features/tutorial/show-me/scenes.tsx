@@ -688,8 +688,7 @@ export function DeployScene({ ctx, onDone }: SceneProps) {
         </ul>
       </div>
       <p className="text-[12px] text-(--color-text-muted)">
-        After you create the application, its Setup page has this same Deploy step, where you can change the URL, and a check that confirms the server is
-        protected.
+        Every application's Setup page has this same step, where you can change the address, and a check that confirms the server is protected.
       </p>
     </div>
   );

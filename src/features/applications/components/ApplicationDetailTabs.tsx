@@ -6,6 +6,7 @@
 
 import { NavLink } from "react-router-dom";
 import type { Readiness, ReadinessState } from "../types";
+import { DOT_MEANING, dotTitle } from "../readinessDots";
 
 const TABS = [
   { key: "overview", label: "Overview", readinessKey: "launch" },
@@ -55,11 +56,12 @@ export function ApplicationDetailTabs({
             key={tab.key}
             to={`/applications/${applicationId}/${tab.key}`}
             role="tab"
-            title={area?.detail ?? area?.status ?? tab.label}
+            title={area ? dotTitle(tab.label, area.state, area.detail ?? area.status) : tab.label}
             className={({ isActive }) => (isActive ? "tab active" : "tab")}
           >
-            {area ? <span className={`tdot ${DOT_TONE[area.state]}`} /> : null}
+            {area ? <span className={`tdot ${DOT_TONE[area.state]}`} aria-hidden /> : null}
             {tab.label}
+            {area ? <span className="sr-only">: {DOT_MEANING[area.state]}</span> : null}
             {badge !== undefined && (
               <span
                 className="ml-1.5 inline-flex items-center justify-center rounded-full bg-[var(--component-button-primary-bg)] px-1.5 py-px text-[10px] font-bold leading-none text-white"

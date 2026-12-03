@@ -20,6 +20,8 @@ interface ProtectionCheckResultsProps {
   checks: ResourceServerValidationCheck[];
   onRecheck: () => void;
   rechecking: boolean;
+  /** Opens the Setup step a fix points at. Without it the link only scrolls there. */
+  onGoToStep?: (anchorId: string) => void;
 }
 
 const GROUPS = [
@@ -27,7 +29,7 @@ const GROUPS = [
   { key: "setup", title: "AuthSec setup", hint: "Fix here in the console" },
 ] as const;
 
-export function ProtectionCheckResults({ applicationId, checks, onRecheck, rechecking }: ProtectionCheckResultsProps) {
+export function ProtectionCheckResults({ applicationId, checks, onRecheck, rechecking, onGoToStep }: ProtectionCheckResultsProps) {
   const presented = presentChecks(checks);
   const title = headline(presented);
 
@@ -60,7 +62,7 @@ export function ProtectionCheckResults({ applicationId, checks, onRecheck, reche
           <div key={group.key} className="space-y-2">
             <GroupHeading title={group.title} hint={group.hint} />
             {rows.map((check) => (
-              <CheckRow key={check.key} check={check} applicationId={applicationId} />
+              <CheckRow key={check.key} check={check} applicationId={applicationId} onGoToStep={onGoToStep} />
             ))}
           </div>
         );
@@ -90,7 +92,15 @@ function GroupHeading({ title, hint }: { title: string; hint: string }) {
   );
 }
 
-function CheckRow({ check, applicationId }: { check: PresentedCheck; applicationId: string }) {
+function CheckRow({
+  check,
+  applicationId,
+  onGoToStep,
+}: {
+  check: PresentedCheck;
+  applicationId: string;
+  onGoToStep?: (anchorId: string) => void;
+}) {
   if (check.passing) {
     return (
       <div data-check={check.key} className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2">
@@ -116,7 +126,7 @@ function CheckRow({ check, applicationId }: { check: PresentedCheck; application
           {check.why ? <p className="text-[13px] leading-5 text-slate-600">{check.why}</p> : null}
           {check.fix ? <p className="text-sm leading-6 font-medium text-slate-900">{check.fix}</p> : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
-            {check.action ? <FixAction action={check.action} applicationId={applicationId} /> : null}
+            {check.action ? <FixAction action={check.action} applicationId={applicationId} onGoToStep={onGoToStep} /> : null}
             {check.docs ? (
               <a
                 href={check.docs}
@@ -136,7 +146,15 @@ function CheckRow({ check, applicationId }: { check: PresentedCheck; application
   );
 }
 
-function FixAction({ action, applicationId }: { action: CheckAction; applicationId: string }) {
+function FixAction({
+  action,
+  applicationId,
+  onGoToStep,
+}: {
+  action: CheckAction;
+  applicationId: string;
+  onGoToStep?: (anchorId: string) => void;
+}) {
   const className =
     "inline-flex items-center gap-1 text-[13px] font-semibold text-blue-700 underline-offset-2 hover:text-blue-800 hover:underline";
   if (action.kind === "link") {
@@ -151,7 +169,11 @@ function FixAction({ action, applicationId }: { action: CheckAction; application
     <button
       type="button"
       className={className}
-      onClick={() => document.getElementById(action.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      onClick={() =>
+        onGoToStep
+          ? onGoToStep(action.targetId)
+          : document.getElementById(action.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" })
+      }
     >
       {action.label}
       <ArrowRight className="size-3.5" aria-hidden />
