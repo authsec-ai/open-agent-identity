@@ -339,6 +339,8 @@
 [data-cr] .tools-indicator { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-text-muted); }
 [data-cr] .tools-indicator .ti-ic { color: var(--color-success); }
 [data-cr] .tabbar-wrap { position: relative; }
+/* Stays at the top of the scrolling content area while the tab's page scrolls under it. */
+[data-cr] .tabbar-wrap[data-sticky] { position: sticky; top: 0; z-index: 20; background: var(--background); }
 [data-cr] .tabbar { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--color-border-subtle); }
 [data-cr] .tabbar::-webkit-scrollbar { display: none; }
 [data-cr] .tab { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 12px 14px 14px; font-size: 13.5px; font-weight: 500; color: var(--color-text-muted); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; cursor: pointer; transition: color var(--dur-2) var(--ease), background var(--dur-2) var(--ease); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }

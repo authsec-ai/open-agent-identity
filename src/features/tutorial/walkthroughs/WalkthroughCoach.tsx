@@ -147,8 +147,13 @@ function Highlight({
 
   if (!rect || rect.width === 0) return null;
   const { w, h } = viewport;
-  const shownPage = page && visible(page) ? clipToViewport(page) : null;
   const shownTab = tab && visible(tab) ? tab : null;
+  let shownPage = page && visible(page) ? clipToViewport(page) : null;
+  // The tab bar is sticky: once the page scrolls up under it, outline only the part still showing below the bar.
+  const belowBar = shownTab ? shownTab.bottom + 12 : -Infinity;
+  if (shownPage && shownPage.top < belowBar) {
+    shownPage = shownPage.bottom > belowBar ? new DOMRect(shownPage.left, belowBar, shownPage.width, shownPage.bottom - belowBar) : null;
+  }
   const outline = shownPage ? ((shownTab && tabbedPath(shownTab, shownPage)) ?? holePath(shownPage)) : holePath(rect);
   return (
     // One dimmer with the highlighted area cut out, and a ring drawn along the same outline.

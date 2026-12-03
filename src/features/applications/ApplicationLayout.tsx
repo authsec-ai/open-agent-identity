@@ -90,9 +90,10 @@ export default function ApplicationLayout() {
   return (
     <div className="min-h-screen bg-background">
       <div className={consolePage}>
-        <div data-cr>
+        {/* `contents` so the tab bar's sticky box is the whole page, not just this header block. */}
+        <div data-cr className="contents">
           <ApplicationHeader application={application} readiness={readiness} />
-          <div className="tabbar-wrap">
+          <div className="tabbar-wrap" data-sticky>
             <ApplicationDetailTabs
               applicationId={application.id}
               readiness={readiness}
