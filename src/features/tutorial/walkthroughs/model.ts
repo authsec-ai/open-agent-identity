@@ -98,6 +98,11 @@ export const walk = {
 // ── Target helpers ──────────────────────────────────────────────────────
 export const css = (selector: string) => () => document.querySelector(selector);
 
+/** On an application's tab pages: the selected tab, and the page shown under it. */
+export const APP_TAB = css('nav[aria-label="Application sections"] a.tab.active');
+export const APP_TAB_PAGE = css('[data-tour="app-tab-page"]');
+export const isAppTabRoute = (route?: string) => !!route && /^\/applications\/[^/]+\/[^/]+$/.test(route);
+
 /**
  * The first element matching `selector` whose text matches `pattern`, taking
  * the innermost one so a log line is framed rather than the whole log.

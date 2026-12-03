@@ -101,7 +101,7 @@ export default function ApplicationLayout() {
             />
           </div>
         </div>
-        <div style={{ marginTop: "var(--space-7)" }}>
+        <div data-tour="app-tab-page" style={{ marginTop: "var(--space-7)" }}>
           <Outlet
             context={{ application, readiness } satisfies ApplicationOutletContext}
           />

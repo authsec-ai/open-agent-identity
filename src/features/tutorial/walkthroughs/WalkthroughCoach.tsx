@@ -6,13 +6,114 @@ import { cn } from "@/lib/utils";
 import { useTutorialMode } from "@/hooks/useTutorialMode";
 import { demoVersion, getDemoDb, notifyDemoChange, subscribeDemo } from "../demo/state";
 import { refreshDemoQueries } from "../refresh";
-import { useWalkState, walk } from "./model";
+import { APP_TAB, APP_TAB_PAGE, isAppTabRoute, useWalkState, walk } from "./model";
 import { WALKTHROUGHS } from "./scenarios";
 import { startWalkthrough } from "./start";
 
-/** Follows the step's target element around the page and draws a ring over it. */
-function Highlight({ find, stepKey, onRect }: { find: () => Element | null; stepKey: string; onRect: (r: DOMRect | null) => void }) {
+const PAD = 4;
+const RADIUS = 8;
+
+const sameRect = (a: DOMRect | null, b: DOMRect | null) =>
+  a === b || (!!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
+
+/** On screen and with a size, so it is worth cutting a hole for. */
+const visible = (r: DOMRect) =>
+  r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+
+/** A rounded-rect subpath, padded around `r`, for the dimmer's evenodd cut-outs. */
+function holePath(r: DOMRect) {
+  const x = r.left - PAD;
+  const y = r.top - PAD;
+  const w = r.width + PAD * 2;
+  const h = r.height + PAD * 2;
+  const k = Math.min(RADIUS, w / 2, h / 2);
+  return `M${x + k},${y}H${x + w - k}A${k},${k} 0 0 1 ${x + w},${y + k}V${y + h - k}A${k},${k} 0 0 1 ${x + w - k},${y + h}H${x + k}A${k},${k} 0 0 1 ${x},${y + h - k}V${y + k}A${k},${k} 0 0 1 ${x + k},${y}Z`;
+}
+
+const FILLET = 12;
+
+/**
+ * A tab sitting above its page, joined to it as one shape: the tab's cut-out
+ * runs down into the page's, with curved inner corners where they meet, like
+ * a folder tab. Null when `tab` isn't directly above `body`.
+ */
+function tabbedPath(tab: DOMRect, body: DOMRect): string | null {
+  let tl = tab.left - PAD;
+  let tr = tab.right + PAD;
+  const tt = tab.top - PAD;
+  const bl = body.left - PAD;
+  const br = body.right + PAD;
+  const bt = body.top - PAD;
+  const bb = body.bottom + PAD;
+  const k = RADIUS;
+  if (tab.bottom > body.top || bt - tab.bottom > 80 || tl < bl || tr > br || bt - tt < k * 2) return null;
+
+  // Room for the curve between the tab's side and the page's corner; too little and the sides just line up.
+  const roomL = tl - (bl + k);
+  const roomR = br - k - tr;
+  if (roomL < 2) tl = bl;
+  if (roomR < 2) tr = br;
+  const fl = Math.min(FILLET, roomL, bt - tt - k);
+  const fr = Math.min(FILLET, roomR, bt - tt - k);
+
+  const p: string[] = [`M${tl + k},${tt}`, `H${tr - k}`, `A${k},${k} 0 0 1 ${tr},${tt + k}`];
+  // Right side: down the tab, curving out onto the page's top edge (or straight down when they're flush).
+  if (tr === br) p.push(`V${bb - k}`);
+  else p.push(`V${bt - fr}`, `A${fr},${fr} 0 0 0 ${tr + fr},${bt}`, `H${br - k}`, `A${k},${k} 0 0 1 ${br},${bt + k}`, `V${bb - k}`);
+  p.push(`A${k},${k} 0 0 1 ${br - k},${bb}`, `H${bl + k}`, `A${k},${k} 0 0 1 ${bl},${bb - k}`);
+  if (tl === bl) p.push(`V${tt + k}`);
+  else p.push(`V${bt + k}`, `A${k},${k} 0 0 1 ${bl + k},${bt}`, `H${tl - fl}`, `A${fl},${fl} 0 0 0 ${tl},${bt - fl}`, `V${tt + k}`);
+  p.push(`A${k},${k} 0 0 1 ${tl + k},${tt}`, "Z");
+  return p.join("");
+}
+
+/** `r` cut to just past the viewport, so a long page doesn't make a huge path. */
+function clipToViewport(r: DOMRect) {
+  const top = Math.max(r.top, -20);
+  const bottom = Math.min(r.bottom, window.innerHeight + 20);
+  return new DOMRect(r.left, top, r.width, Math.max(0, bottom - top));
+}
+
+/** The ring along an outline, with a soft glow kept outside it so it doesn't tint the highlighted content. */
+function Ring({ d, id, w, h }: { d: string; id: string; w: number; h: number }) {
+  return (
+    <>
+      <mask id={id}>
+        <rect width={w} height={h} fill="white" />
+        <path d={d} fill="black" />
+      </mask>
+      <path d={d} fill="none" strokeWidth={12} strokeOpacity={0.3} mask={`url(#${id})`} style={{ stroke: "var(--color-primary)" }} />
+      <path d={d} fill="none" strokeWidth={2} strokeLinejoin="round" style={{ stroke: "var(--color-primary)" }} />
+    </>
+  );
+}
+
+const readRect = (find: () => Element | null) => {
+  const r = find()?.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? r : null;
+};
+
+/**
+ * Follows the step's target around the page, dims everything else and rings it.
+ * On an application tab, the selected tab and the whole page under it are lit
+ * as one folder-tab shape instead, scrolled so the tab and the top of the page
+ * are both in view.
+ */
+function Highlight({
+  find,
+  onAppTab,
+  stepKey,
+  onRect,
+}: {
+  find: () => Element | null;
+  onAppTab: boolean;
+  stepKey: string;
+  onRect: (r: DOMRect | null) => void;
+}) {
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [tab, setTab] = useState<DOMRect | null>(null);
+  const [page, setPage] = useState<DOMRect | null>(null);
+  const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => onRect(rect), [rect, onRect]);
   useEffect(() => {
     let scrolled = false;
@@ -20,39 +121,41 @@ function Highlight({ find, stepKey, onRect }: { find: () => Element | null; step
     const tick = () => {
       const el = find();
       if (el) {
+        // On an application tab, bring the page's top into view rather than the target, so the tab bar above it shows too.
+        const scrollTo = (onAppTab ? APP_TAB_PAGE() : null) ?? el;
         if (!scrolled) {
           // Near the top, below the header, so the coach card in a lower corner stays clear of it.
-          (el as HTMLElement).style.scrollMarginTop = "140px";
-          el.scrollIntoView({ block: "start", behavior: "smooth" });
+          (scrollTo as HTMLElement).style.scrollMarginTop = "140px";
+          scrollTo.scrollIntoView({ block: "start", behavior: "smooth" });
           scrolled = true;
         }
         const r = el.getBoundingClientRect();
-        setRect((prev) =>
-          prev && prev.top === r.top && prev.left === r.left && prev.width === r.width && prev.height === r.height ? prev : r,
-        );
+        setRect((prev) => (sameRect(prev, r) ? prev : r));
       } else {
         setRect(null);
       }
+      const t = onAppTab ? readRect(APP_TAB) : null;
+      const p = onAppTab ? readRect(APP_TAB_PAGE) : null;
+      setTab((prev) => (sameRect(prev, t) ? prev : t));
+      setPage((prev) => (sameRect(prev, p) ? prev : p));
+      setViewport((prev) => (prev.w === window.innerWidth && prev.h === window.innerHeight ? prev : { w: window.innerWidth, h: window.innerHeight }));
       frame = window.setTimeout(tick, 250);
     };
     tick();
     return () => window.clearTimeout(frame);
-  }, [find, stepKey]);
+  }, [find, onAppTab, stepKey]);
 
   if (!rect || rect.width === 0) return null;
+  const { w, h } = viewport;
+  const shownPage = page && visible(page) ? clipToViewport(page) : null;
+  const shownTab = tab && visible(tab) ? tab : null;
+  const outline = shownPage ? ((shownTab && tabbedPath(shownTab, shownPage)) ?? holePath(shownPage)) : holePath(rect);
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none fixed z-[35] rounded-lg ring-2 ring-(--color-primary) ring-offset-2 ring-offset-transparent transition-all duration-300 ease-out"
-      // The second, page-sized shadow dims everything around the target so the highlighted part stands out.
-      style={{
-        top: rect.top - 4,
-        left: rect.left - 4,
-        width: rect.width + 8,
-        height: rect.height + 8,
-        boxShadow: "0 0 0 6px color-mix(in srgb, var(--color-primary) 30%, transparent), 0 0 0 9999px rgb(15 23 42 / 0.55)",
-      }}
-    />
+    // One dimmer with the highlighted area cut out, and a ring drawn along the same outline.
+    <svg aria-hidden className="pointer-events-none fixed inset-0 z-[35]" width={w} height={h}>
+      <path fillRule="evenodd" fill="rgb(15 23 42 / 0.55)" d={`M0,0H${w}V${h}H0Z${outline}`} />
+      <Ring d={outline} id="walk-highlight-outline" w={w} h={h} />
+    </svg>
   );
 }
 
@@ -154,7 +257,7 @@ export function WalkthroughCoach() {
 
   return (
     <>
-      {step.target ? <Highlight find={step.target} stepKey={stepKey} onRect={setTargetRect} /> : null}
+      {step.target ? <Highlight find={step.target} onAppTab={isAppTabRoute(step.route)} stepKey={stepKey} onRect={setTargetRect} /> : null}
       {/* With nothing to frame (or the target not on screen yet), dim the whole page so the coach card stays readable. */}
       {!step.target || !targetRect ? (
         <div aria-hidden className="pointer-events-none fixed inset-0 z-[35] bg-[rgb(15_23_42/0.55)] transition-opacity duration-300" />
