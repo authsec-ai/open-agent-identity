@@ -16,7 +16,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle,
   CheckCircle2,
   Copy,
   Eye,
@@ -35,7 +34,6 @@ import { CodeBlock as SdkCodeBlock } from "@/components/ui/code-block";
 import {
   useRotateResourceServerSecretMutation,
   useUpdateResourceServerMutation,
-  type ResourceServerValidationCheck,
   type ResourceServerValidationResult,
   useValidateResourceServerMutation,
 } from "@/app/api/resourceServersApi";
@@ -44,6 +42,8 @@ import { useGetSDKManifestStatusQuery } from "@/app/api/setupWizardApi";
 import { useApplicationContext } from "./useApplicationContext";
 import { SetupStep, type SetupStepState } from "./components/SetupStep";
 import { DeployServerStep } from "./components/DeployServerStep";
+import { ProtectionCheckResults } from "./components/ProtectionCheckResults";
+import { presentChecks, SETUP_ANCHORS } from "./protectionChecks";
 import {
   buildEnvSnippet,
   buildIntegrationPrompt,
@@ -137,7 +137,6 @@ export default function ApplicationSetupPage() {
   const [secretValue, setSecretValue] = useState<string | null>(createSecret);
   const [secretVisible, setSecretVisible] = useState(Boolean(createSecret));
   const [installMode, setInstallMode] = useState<"agent" | "manual">("agent");
-  const [validationFresh, setValidationFresh] = useState(false);
   const [lastValidation, setLastValidation] =
     useState<ResourceServerValidationResult | null>(null);
 
@@ -184,20 +183,18 @@ export default function ApplicationSetupPage() {
   };
 
   const handleValidate = async () => {
-    setValidationFresh(false);
     try {
       const result = await validate(application.id).unwrap();
       setLastValidation(result);
-      setValidationFresh(true);
       if (result.status === "passed") {
         toast.success("Protection check passed.");
       } else {
-        const failingChecks = result.checks.filter((check) => !isPassingStatus(check.status));
-        const summary = failingChecks
-          .slice(0, 2)
-          .map((check) => `${check.label}: ${check.message}`)
-          .join(" ");
-        toast.error(summary || "Protection check returned issues. Review below.");
+        const { toFix } = presentChecks(result.checks);
+        toast.error(
+          toFix > 0
+            ? `${toFix} ${toFix === 1 ? "thing" : "things"} to fix. See the steps under Verify protection.`
+            : "Protection check found issues. See the details under Verify protection.",
+        );
       }
     } catch (err) {
       const apiErr = err as { data?: { error?: string } };
@@ -210,7 +207,6 @@ export default function ApplicationSetupPage() {
     lastValidation?.status ?? application.last_validation_status;
   const protectionPassed = effectiveValidationStatus === "passed";
   const validationChecks = lastValidation?.checks ?? [];
-  const failingChecks = validationChecks.filter((check) => !isPassingStatus(check.status));
   const step4State: SetupStepState =
     manifestPassed && protectionPassed ? "done" : "active";
 
@@ -353,7 +349,9 @@ export default function ApplicationSetupPage() {
       <div className="ml-[33px] h-3 w-px bg-slate-200" />
 
       {/* ── Step 4: Deploy your server ──────────────────────────────── */}
-      <DeployServerStep number={4} application={application} language={language} />
+      <div id={SETUP_ANCHORS.deploy} className="scroll-mt-20">
+        <DeployServerStep number={4} application={application} language={language} />
+      </div>
 
       {/* Connector */}
       <div className="ml-[33px] h-3 w-px bg-slate-200" />
@@ -370,78 +368,58 @@ export default function ApplicationSetupPage() {
         }
       >
         <p className="text-sm text-slate-600">
-          Unauthenticated calls should return a Bearer challenge. Once your
-          SDK publishes a manifest, both checks turn green and{" "}
-          <strong>Launch application</strong> unlocks.
+          AuthSec calls your deployed server the way Claude or VS Code would, and
+          checks that it&apos;s locked, points apps to AuthSec, and that this
+          console is set up for the people who&apos;ll sign in.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <CheckTile
-            ok={protectionPassed && validationFresh}
-            warn={!protectionPassed}
-            title="Bearer challenge"
-            body="GET /mcp without a token must return 401 with a WWW-Authenticate challenge pointing at AuthSec."
-          />
-          <CheckTile
-            ok={manifestPassed}
-            warn={!manifestPassed}
-            loading={manifestLoading}
-            title="SDK manifest published"
-            body={
-              manifest?.last_success
-                ? `Received ${manifest.last_success.tool_count ?? "?"} tools${
-                    manifest.last_success.manifest_version
-                      ? ` · v${manifest.last_success.manifest_version}`
-                      : ""
-                  }.`
-                : "AuthSec hasn't received any manifest yet. Deploy the SDK and trigger one tools/list call."
-            }
-          />
-        </div>
-        <Button onClick={handleValidate} disabled={validating}>
-          {validating ? (
-            <Loader2 className="mr-2 size-4 animate-spin" />
-          ) : (
-            <CheckCircle2 className="mr-2 size-4" />
-          )}
-          {validating ? "Running…" : "Run protection check"}
-        </Button>
         {validationChecks.length > 0 ? (
-          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-[13px] font-semibold text-slate-900">
-                  Latest validation result
-                </h4>
-                <p className="text-sm text-slate-600">
-                  {protectionPassed
-                    ? "The endpoint returned the expected AuthSec protection signals."
-                    : `${failingChecks.length} check${failingChecks.length === 1 ? "" : "s"} still need attention.`}
-                </p>
-              </div>
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.04em]",
-                  protectionPassed
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-amber-200 bg-amber-50 text-amber-700",
-                )}
-              >
-                {protectionPassed ? "Passed" : "Needs attention"}
+          <ProtectionCheckResults
+            applicationId={application.id}
+            checks={validationChecks}
+            onRecheck={handleValidate}
+            rechecking={validating}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={handleValidate} disabled={validating}>
+              {validating ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="mr-2 size-4" />
+              )}
+              {validating ? "Checking your server…" : "Run protection check"}
+            </Button>
+            {application.last_validation_status ? (
+              <span className="text-sm text-slate-500">
+                Last check{" "}
+                {protectionPassed ? "passed" : "needed attention"}. Run it again to
+                see the details.
               </span>
-            </div>
-            <div className="space-y-2">
-              {validationChecks.map((check) => (
-                <ValidationCheckRow key={check.key} check={check} />
-              ))}
-            </div>
+            ) : null}
           </div>
-        ) : null}
+        )}
+        <p className="flex items-center gap-2 text-[13px] text-slate-600">
+          {manifestLoading ? (
+            <Loader2 className="size-3.5 animate-spin text-slate-400" aria-hidden />
+          ) : manifestPassed ? (
+            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+          ) : (
+            <span className="size-2 rounded-full bg-slate-300" aria-hidden />
+          )}
+          {manifest?.last_success
+            ? `Your SDK sent its tool list: ${manifest.last_success.tool_count ?? "?"} tools${
+                manifest.last_success.manifest_version
+                  ? ` (v${manifest.last_success.manifest_version})`
+                  : ""
+              }.`
+            : "Your SDK hasn't sent its tool list yet. It does this the first time an app lists your tools."}
+        </p>
       </SetupStep>
       {/* ── Connector */}
       <div className="ml-[33px] h-3 w-px bg-slate-200" />
 
       {/* ── Client registration settings ────────────────────────────── */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div id={SETUP_ANCHORS.registration} className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex items-center gap-2.5">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
             <Settings2 className="size-4" />
@@ -487,10 +465,6 @@ export default function ApplicationSetupPage() {
       </div>
     </div>
   );
-}
-
-function isPassingStatus(status: string | undefined): boolean {
-  return status === "passed" || status === "passing";
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────
@@ -546,76 +520,6 @@ function SecretStrip({
   );
 }
 
-function CheckTile({
-  ok,
-  warn,
-  loading,
-  title,
-  body,
-}: {
-  ok?: boolean;
-  warn?: boolean;
-  loading?: boolean;
-  title: string;
-  body: string;
-}) {
-  const tone = ok ? "success" : warn ? "warning" : "neutral";
-  const t = {
-    success: {
-      wrap: "border-emerald-200 bg-emerald-50",
-      icon: "text-emerald-600 bg-emerald-100",
-      badge: "bg-emerald-100 text-emerald-700 border-emerald-200",
-      dot: "bg-emerald-600",
-    },
-    warning: {
-      wrap: "border-amber-200 bg-amber-50",
-      icon: "text-amber-600 bg-amber-100",
-      badge: "bg-amber-100 text-amber-700 border-amber-200",
-      dot: "bg-amber-500",
-    },
-    neutral: {
-      wrap: "border-slate-200 bg-white",
-      icon: "text-slate-500 bg-slate-100",
-      badge: "bg-slate-100 text-slate-600 border-slate-200",
-      dot: "bg-slate-400",
-    },
-  }[tone];
-
-  return (
-    <div className={cn("flex items-start gap-3 rounded-lg border p-4", t.wrap)}>
-      <span
-        className={cn(
-          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full",
-          t.icon,
-        )}
-      >
-        {loading ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : ok ? (
-          <CheckCircle2 className="size-4" />
-        ) : (
-          <AlertTriangle className="size-4" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-2">
-          <h4 className="text-[13px] font-semibold text-slate-900">{title}</h4>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-              t.badge,
-            )}
-          >
-            <span className={cn("size-1.5 rounded-full", t.dot)} />
-            {loading ? "Checking" : ok ? "Passed" : "Pending"}
-          </span>
-        </div>
-        <p className="text-xs leading-relaxed text-slate-600">{body}</p>
-      </div>
-    </div>
-  );
-}
-
 function RegistrationModeRow({
   label,
   description,
@@ -659,63 +563,6 @@ function RegistrationModeRow({
           )}
         />
       </button>
-    </div>
-  );
-}
-
-function ValidationCheckRow({
-  check,
-}: {
-  check: ResourceServerValidationCheck;
-}) {
-  const passing = isPassingStatus(check.status);
-
-  return (
-    <div
-      className={cn(
-        "rounded-lg border px-3 py-2.5",
-        passing
-          ? "border-emerald-200 bg-emerald-50/70"
-          : "border-amber-200 bg-amber-50/80",
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full",
-            passing
-              ? "bg-emerald-100 text-emerald-700"
-              : "bg-amber-100 text-amber-700",
-          )}
-        >
-          {passing ? (
-            <CheckCircle2 className="size-3.5" />
-          ) : (
-            <AlertTriangle className="size-3.5" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[13px] font-medium text-slate-900">{check.label}</p>
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em]",
-                passing
-                  ? "border-emerald-200 bg-emerald-100 text-emerald-700"
-                  : "border-amber-200 bg-amber-100 text-amber-700",
-              )}
-            >
-              {passing ? "Passing" : "Failing"}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-slate-700">{check.message}</p>
-          {check.observed ? (
-            <code className="mt-2 block overflow-auto rounded bg-slate-950/95 px-2.5 py-2 font-mono text-[11px] leading-5 text-slate-100">
-              {check.observed}
-            </code>
-          ) : null}
-        </div>
-      </div>
     </div>
   );
 }
