@@ -567,16 +567,9 @@ export function buildEnvSnippet(
   return lines.join("\n");
 }
 
-/**
- * Best-effort default shell guess from the user's platform — used only as the
- * initial value of the URL-param-backed selector. The user can override.
- */
-export function getOSDefaultShell(): EnvShell {
-  if (typeof navigator === "undefined") return "bash";
-  const ua = navigator.userAgent.toLowerCase();
-  if (ua.includes("win")) return "pwsh";
-  return "bash";
-}
+/** What Setup starts on: a .env file (works on every platform and host) and the Go SDK. */
+export const DEFAULT_ENV_SHELL: EnvShell = "dotenv";
+export const DEFAULT_INTEGRATION_LANGUAGE: IntegrationLanguage = "go";
 
 /**
  * What the coding-agent prompt says for each SDK. Every line follows the SDK's

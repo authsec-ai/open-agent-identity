@@ -30,9 +30,9 @@ vi.mock("@/app/api/resourceServersApi", () => ({
 
 import ApplicationSetupPage from "./ApplicationSetupPage";
 
-function renderPage() {
+function renderPage(entry = "/applications/app-1/setup?lang=python&os=pwsh") {
   return render(
-    <MemoryRouter initialEntries={["/applications/app-1/setup?lang=python&os=pwsh"]}>
+    <MemoryRouter initialEntries={[entry]}>
       <ApplicationSetupPage />
     </MemoryRouter>,
   );
@@ -80,6 +80,15 @@ describe("ApplicationSetupPage", () => {
     const format = within(step("Add your settings")).getByRole("tablist", { name: "Format" });
     expect(within(format).getByRole("tab", { name: "PowerShell" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("progressbar", { name: "Setup progress" })).toHaveAttribute("aria-valuenow", "1");
+  });
+
+  it("starts on the Go SDK and a .env file when the link doesn't choose", () => {
+    renderPage("/applications/app-1/setup");
+    const sdk = within(step("Add AuthSec to your code")).getByRole("tablist", { name: "Supported SDKs" });
+    expect(within(sdk).getByRole("tab", { name: "Go" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(stepButton("Add your settings"));
+    const format = within(step("Add your settings")).getByRole("tablist", { name: "Format" });
+    expect(within(format).getByRole("tab", { name: ".env file" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("ticks the first two steps when the server checks in", () => {

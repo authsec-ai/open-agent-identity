@@ -58,7 +58,8 @@ import {
   buildIntegrationPrompt,
   buildSDKContent,
   computeResourceURI,
-  getOSDefaultShell,
+  DEFAULT_ENV_SHELL,
+  DEFAULT_INTEGRATION_LANGUAGE,
   INTEGRATION_LANGUAGE_LABELS,
   type EnvShell,
   type IntegrationLanguage,
@@ -104,8 +105,8 @@ export default function ApplicationSetupPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const langParam = searchParams.get("lang");
   const osParam = searchParams.get("os");
-  const language: IntegrationLanguage = isLang(langParam) ? langParam : "go";
-  const shell: EnvShell = isShell(osParam) ? osParam : getOSDefaultShell();
+  const language: IntegrationLanguage = isLang(langParam) ? langParam : DEFAULT_INTEGRATION_LANGUAGE;
+  const shell: EnvShell = isShell(osParam) ? osParam : DEFAULT_ENV_SHELL;
 
   const setParam = (key: "lang" | "os", value: string) => {
     const params = new URLSearchParams(searchParams);
