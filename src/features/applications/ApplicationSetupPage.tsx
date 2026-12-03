@@ -1,30 +1,22 @@
 /**
- * `ApplicationSetupPage` — Protect endpoint, a four-step wizard.
+ * `ApplicationSetupPage`: connect an MCP server to AuthSec in four steps.
  *
- * Steps:
- *   1. Pick your stack (language + shell — drives every snippet below)
- *   2. Wire the AuthSec SDK (coding-agent prompt OR manual snippet)
- *   3. Configure environment (.env or OS-aware shell exports, with secret)
- *   4. Verify protection (bearer challenge + manifest)
+ *   1. Add AuthSec to your code (a coding-agent prompt, or install by hand)
+ *   2. Add your settings (the env values, in the format you pick)
+ *   3. Deploy to <address> (the address from Create, shown not re-asked)
+ *   4. Check it's protected (the live protection check)
  *
- * The lang + shell selections persist in the URL (?lang=&os=) so the page is
- * shareable and survives reload. All snippet generation goes through
- * `resource-server-utils` so the SDK guide page and the docs share a single
- * source of truth.
+ * The steps are an accordion: the one to do now is open, the rest are one line
+ * each. A status bar listens for the server checking in (the SDK sends its tool
+ * list when it starts), so steps 1–2 tick themselves and a wrong secret shows
+ * up right away. The SDK and the format stay in the URL (?lang=&os=) so a
+ * shared link keeps them.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
-import {
-  CheckCircle2,
-  Copy,
-  Eye,
-  EyeOff,
-  Loader2,
-  RefreshCcw,
-  Sparkles,
-  Settings2,
-} from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { formatDistanceToNow } from "date-fns";
+import { AlertTriangle, ArrowRight, CheckCircle2, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCcw, ShieldCheck, Sparkles, XCircle } from "lucide-react";
 import { toast } from "react-hot-toast";
 
 import { Button } from "@/components/ui/button";
@@ -33,21 +25,39 @@ import { cn } from "@/lib/utils";
 import { CodeBlock as SdkCodeBlock } from "@/components/ui/code-block";
 import {
   useRotateResourceServerSecretMutation,
-  useUpdateResourceServerMutation,
   type ResourceServerValidationResult,
   useValidateResourceServerMutation,
 } from "@/app/api/resourceServersApi";
 import { useGetSDKManifestStatusQuery } from "@/app/api/setupWizardApi";
+import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
 
 import { useApplicationContext } from "./useApplicationContext";
-import { SetupStep, type SetupStepState } from "./components/SetupStep";
+import { SetupStep } from "./components/SetupStep";
 import { DeployServerStep } from "./components/DeployServerStep";
 import { ProtectionCheckResults } from "./components/ProtectionCheckResults";
-import { presentChecks, SETUP_ANCHORS } from "./protectionChecks";
+import { presentChecks } from "./protectionChecks";
+import { serverSignal, type ServerSignal } from "./serverSignal";
+import { setupDemoContext } from "./setupDemo";
+import {
+  activeStep,
+  computeSetupSteps,
+  doneCount,
+  loadConfirmedSteps,
+  saveConfirmedSteps,
+  SETUP_STEP_HINTS,
+  SETUP_STEP_IDS,
+  SETUP_STEP_ORDER,
+  SETUP_STEP_TITLES,
+  stepAfter,
+  stepForAnchor,
+  type ConfirmedSteps,
+  type SetupStepKey,
+} from "./setupSteps";
 import {
   buildEnvSnippet,
   buildIntegrationPrompt,
   buildSDKContent,
+  computeResourceURI,
   getOSDefaultShell,
   INTEGRATION_LANGUAGE_LABELS,
   type EnvShell,
@@ -57,13 +67,16 @@ import {
 const LANG_VALUES: readonly IntegrationLanguage[] = ["go", "python", "typescript"];
 const SHELL_VALUES: readonly EnvShell[] = ["dotenv", "bash", "pwsh", "cmd"];
 
-/** Short labels for the shell tab triggers — kept local so ENV_SHELL_LABELS stays unchanged. */
+/** Short labels for the format tabs; kept local so ENV_SHELL_LABELS stays unchanged. */
 const SHELL_TAB_LABELS: Record<EnvShell, string> = {
   dotenv: ".env file",
   bash: "macOS / Linux",
   pwsh: "PowerShell",
   cmd: "CMD",
 };
+
+/** How often to look for the server checking in while setup isn't finished. */
+const LISTEN_EVERY_MS = 5000;
 
 function isLang(value: string | null): value is IntegrationLanguage {
   return value !== null && (LANG_VALUES as readonly string[]).includes(value);
@@ -73,12 +86,20 @@ function isShell(value: string | null): value is EnvShell {
   return value !== null && (SHELL_VALUES as readonly string[]).includes(value);
 }
 
+/** "Weather MCP" → "weather-mcp", for the `claude mcp add` name. */
+function cliName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "my-mcp-server";
+}
+
+function ago(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : formatDistanceToNow(date, { addSuffix: true });
+}
+
 export default function ApplicationSetupPage() {
   const { application } = useApplicationContext();
   const location = useLocation();
-  const createSecret =
-    (location.state as { introspectionSecret?: string } | null)?.introspectionSecret ??
-    null;
+  const createSecret = (location.state as { introspectionSecret?: string } | null)?.introspectionSecret ?? null;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const langParam = searchParams.get("lang");
@@ -86,14 +107,9 @@ export default function ApplicationSetupPage() {
   const language: IntegrationLanguage = isLang(langParam) ? langParam : "go";
   const shell: EnvShell = isShell(osParam) ? osParam : getOSDefaultShell();
 
-  const setLanguage = (next: IntegrationLanguage) => {
+  const setParam = (key: "lang" | "os", value: string) => {
     const params = new URLSearchParams(searchParams);
-    params.set("lang", next);
-    setSearchParams(params, { replace: true });
-  };
-  const setShell = (next: EnvShell) => {
-    const params = new URLSearchParams(searchParams);
-    params.set("os", next);
+    params.set(key, value);
     setSearchParams(params, { replace: true });
   };
 
@@ -107,78 +123,78 @@ export default function ApplicationSetupPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { data: manifest, isLoading: manifestLoading } =
-    useGetSDKManifestStatusQuery(application.id);
-  const [rotateSecret, { isLoading: rotating }] =
-    useRotateResourceServerSecretMutation();
-  const [validate, { isLoading: validating }] =
-    useValidateResourceServerMutation();
-  const [updateRS, { isLoading: savingModes }] =
-    useUpdateResourceServerMutation();
+  const [lastValidation, setLastValidation] = useState<ResourceServerValidationResult | null>(null);
+  const effectiveValidationStatus = lastValidation?.status ?? application.last_validation_status;
+  const protectionPassed = effectiveValidationStatus === "passed";
 
-  const [regModes, setRegModes] = useState<string[]>(
-    application.registration_modes ?? ["dcr", "cimd"],
-  );
-
-  const toggleMode = async (mode: string) => {
-    const next = regModes.includes(mode)
-      ? regModes.filter((m) => m !== mode)
-      : [...regModes, mode];
-    setRegModes(next);
-    try {
-      await updateRS({ id: application.id, body: { registration_modes: next } }).unwrap();
-      toast.success("Registration modes updated.");
-    } catch {
-      setRegModes(regModes);
-      toast.error("Failed to save registration modes.");
-    }
-  };
+  const { data: manifest, isLoading: manifestLoading } = useGetSDKManifestStatusQuery(application.id, {
+    pollingInterval: protectionPassed ? 0 : LISTEN_EVERY_MS,
+    skipPollingIfUnfocused: true,
+  });
+  const [rotateSecret, { isLoading: rotating }] = useRotateResourceServerSecretMutation();
+  const [validate, { isLoading: validating }] = useValidateResourceServerMutation();
 
   const [secretValue, setSecretValue] = useState<string | null>(createSecret);
-  const [secretVisible, setSecretVisible] = useState(Boolean(createSecret));
   const [installMode, setInstallMode] = useState<"agent" | "manual">("agent");
-  const [lastValidation, setLastValidation] =
-    useState<ResourceServerValidationResult | null>(null);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [confirmed, setConfirmed] = useState<ConfirmedSteps>(() => loadConfirmedSteps(application.id));
+  /** The step the person opened (null: all closed). Unset: follow the step to do now. */
+  const [openChoice, setOpenChoice] = useState<SetupStepKey | null | undefined>(undefined);
 
-  const prompt = useMemo(
-    () => buildIntegrationPrompt(language, application),
-    [language, application],
-  );
-  const sdkContent = useMemo(
-    () => buildSDKContent(language, application),
-    [language, application],
-  );
-  const envSnippet = useMemo(
-    () => buildEnvSnippet(application, secretValue, shell),
-    [application, secretValue, shell],
-  );
+  const signal = serverSignal(manifest);
+  const steps = computeSetupSteps({ manifestReceived: signal.kind === "connected", protectionPassed, confirmed });
+  const current = activeStep(steps);
+  const openKey = openChoice !== undefined ? openChoice : (current ?? "verify");
+
+  const prompt = useMemo(() => buildIntegrationPrompt(language, application), [language, application]);
+  const sdkContent = useMemo(() => buildSDKContent(language, application), [language, application]);
+  const envSnippet = useMemo(() => buildEnvSnippet(application, secretValue, shell), [application, secretValue, shell]);
+  const demoContext = useMemo(() => setupDemoContext(application), [application]);
+
+  const languageLabel = INTEGRATION_LANGUAGE_LABELS[language];
+  const serverUri = application.resource_uri || computeResourceURI(application.public_base_url, application.protected_base_path || "/mcp");
+  const validationChecks = lastValidation?.checks ?? [];
+
+  const openStep = (key: SetupStepKey) => {
+    setOpenChoice(key);
+    window.requestAnimationFrame(() =>
+      document.getElementById(SETUP_STEP_IDS[key])?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+
+  const toggleStep = (key: SetupStepKey) => setOpenChoice(openKey === key ? null : key);
+
+  const finishStep = (key: Exclude<SetupStepKey, "verify">) => {
+    const next = { ...confirmed, [key]: true };
+    setConfirmed(next);
+    saveConfirmedSteps(application.id, next);
+    const after = stepAfter(key);
+    if (after) openStep(after);
+  };
+
+  const goToAnchor = (anchorId: string) => {
+    const key = stepForAnchor(anchorId);
+    if (key) openStep(key);
+  };
 
   const handleCopy = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
       toast.success(`${label} copied.`);
     } catch {
-      toast.error("Couldn't copy. Use the visible text instead.");
+      toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };
 
   const handleRotate = async () => {
-    if (
-      !window.confirm(
-        "Rotate the introspection secret? Existing deployments will need to be updated with the new value.",
-      )
-    )
-      return;
+    if (!window.confirm("Make a new secret? Any server still using the old one stops working until you update it.")) return;
     try {
       const response = await rotateSecret(application.id).unwrap();
       setSecretValue(response.introspection_secret);
-      setSecretVisible(true);
-      toast.success(
-        "Secret rotated. Copy the new value now — AuthSec won't show it again.",
-      );
+      toast.success("New secret made. It's in the settings below. Copy them now: AuthSec won't show it again.");
     } catch (err) {
       const apiErr = err as { data?: { error?: string } };
-      toast.error(apiErr?.data?.error ?? "Couldn't rotate secret.");
+      toast.error(apiErr?.data?.error ?? "Couldn't make a new secret.");
     }
   };
 
@@ -186,282 +202,192 @@ export default function ApplicationSetupPage() {
     try {
       const result = await validate(application.id).unwrap();
       setLastValidation(result);
+      setOpenChoice("verify");
       if (result.status === "passed") {
-        toast.success("Protection check passed.");
+        toast.success("Your server is protected.");
       } else {
         const { toFix } = presentChecks(result.checks);
         toast.error(
           toFix > 0
-            ? `${toFix} ${toFix === 1 ? "thing" : "things"} to fix. See the steps under Verify protection.`
-            : "Protection check found issues. See the details under Verify protection.",
+            ? `${toFix} ${toFix === 1 ? "thing" : "things"} to fix. See “${SETUP_STEP_TITLES.verify}”.`
+            : `The check found problems. See “${SETUP_STEP_TITLES.verify}”.`,
         );
       }
     } catch (err) {
       const apiErr = err as { data?: { error?: string } };
-      toast.error(apiErr?.data?.error ?? "Validation failed.");
+      toast.error(apiErr?.data?.error ?? "Couldn't run the check.");
     }
   };
 
-  const manifestPassed = Boolean(manifest?.last_success);
-  const effectiveValidationStatus =
-    lastValidation?.status ?? application.last_validation_status;
-  const protectionPassed = effectiveValidationStatus === "passed";
-  const validationChecks = lastValidation?.checks ?? [];
-  const step4State: SetupStepState =
-    manifestPassed && protectionPassed ? "done" : "active";
+  const connected = signal.kind === "connected";
+  const summaries: Record<SetupStepKey, string> = {
+    sdk: connected ? "Your server checked in with the AuthSec SDK." : `You added the ${languageLabel} SDK.`,
+    env: connected ? "Your server has its settings." : "You added the settings.",
+    deploy: protectionPassed ? "Your server answers at this address." : "You deployed it.",
+    verify: "Protected. Only signed-in people get through.",
+  };
+
+  const stepProps = (key: SetupStepKey) => ({
+    id: SETUP_STEP_IDS[key],
+    number: SETUP_STEP_ORDER.indexOf(key) + 1,
+    title: key === "deploy" && serverUri ? `Deploy to ${serverUri}` : SETUP_STEP_TITLES[key],
+    state: steps[key],
+    open: openKey === key,
+    onToggle: () => toggleStep(key),
+    hint: SETUP_STEP_HINTS[key],
+    summary: summaries[key],
+  });
 
   return (
-    <div className="space-y-0">
-      <header className="mb-5 space-y-1">
-        <h2 className="text-[22px] font-semibold leading-7 text-slate-950">
-          Set up protection
-        </h2>
-        <p className="text-sm text-slate-600">
-          Wire the AuthSec SDK, configure the environment for your shell, deploy
-          the server, and verify that unauthenticated calls fail closed.
-        </p>
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 max-w-2xl space-y-1">
+          <h2 className="text-[22px] leading-7 font-semibold text-slate-950">Connect your server</h2>
+          <p className="text-sm text-slate-600">Four steps to put AuthSec in front of your MCP server, so only signed-in people get through.</p>
+        </div>
+        <ShowMeHowButton context={demoContext} size="sm" />
       </header>
 
-      {/* ── Step 1: Pick your stack ─────────────────────────────────── */}
-      <SetupStep number={1} title="Pick your stack" state="active">
-        <p className="text-sm text-slate-600">
-          Choose the language and OS shell. Every snippet below adapts
-          automatically — and the URL keeps your selection, so this page is
-          shareable.
-        </p>
+      <StatusBar
+        done={doneCount(steps)}
+        signal={signal}
+        loading={manifestLoading}
+        protectedNow={protectionPassed}
+        onFixSecret={() => openStep("env")}
+      />
 
-        <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
-          <span className="w-[4.5rem] shrink-0 text-[11px] font-bold uppercase tracking-[0.04em] text-slate-400">
-            Language
-          </span>
-          <Tabs
-            value={language}
-            onValueChange={(v) => setLanguage(v as IntegrationLanguage)}
-          >
-            <TabsList>
-              {LANG_VALUES.map((l) => (
-                <TabsTrigger key={l} value={l}>
-                  {INTEGRATION_LANGUAGE_LABELS[l]}
+      <div className="space-y-2.5">
+        {/* ── 1. Add AuthSec to your code ─────────────────────────────── */}
+        <SetupStep {...stepProps("sdk")} nextLabel="Done, next step" onNext={() => finishStep("sdk")}>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <Tabs value={installMode} onValueChange={(v) => setInstallMode(v as "agent" | "manual")}>
+              <TabsList aria-label="How to install">
+                <TabsTrigger value="agent">
+                  <Sparkles className="mr-1.5 size-3.5" />
+                  Coding agent · fastest
                 </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-
-          <span className="w-[4.5rem] shrink-0 text-[11px] font-bold uppercase tracking-[0.04em] text-slate-400">
-            Shell
-          </span>
-          <Tabs value={shell} onValueChange={(v) => setShell(v as EnvShell)}>
-            <TabsList>
-              {SHELL_VALUES.map((s) => (
-                <TabsTrigger key={s} value={s}>
-                  {SHELL_TAB_LABELS[s]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      </SetupStep>
-
-      {/* Connector */}
-      <div className="ml-[33px] h-3 w-px bg-slate-200" />
-
-      {/* ── Step 2: Wire the SDK ────────────────────────────────────── */}
-      <SetupStep number={2} title="Wire the AuthSec SDK" state="active">
-        <Tabs
-          value={installMode}
-          onValueChange={(v) => setInstallMode(v as "agent" | "manual")}
-        >
-          <TabsList>
-            <TabsTrigger value="agent">
-              <Sparkles className="mr-1.5 size-3.5" />
-              Coding agent · fastest
-            </TabsTrigger>
-            <TabsTrigger value="manual">Manual install</TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        {installMode === "agent" ? (
-          <>
-            <p className="text-sm text-slate-600">
-              Paste this prompt into Claude Code or Cursor. The agent reads
-              your repo and wires the {INTEGRATION_LANGUAGE_LABELS[language]}{" "}
-              SDK with real values from this resource server, including the
-              instruction to remove legacy predefined scopes and use only
-              AuthSec canonical scopes.
-            </p>
-            <SdkCodeBlock
-              code={prompt}
-              language="prompt"
-              title={`Coding-agent prompt · ${INTEGRATION_LANGUAGE_LABELS[language]}`}
-              maxHeight={288}
-            />
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-slate-600">
-              Install the SDK and wrap your existing MCP handler. Same env
-              vars as Step 3 below.
-            </p>
-            {sdkContent.snippets.map((snippet) => {
-              const command = snippet.title === "Install" || snippet.title === "Run";
-              return (
-                <SdkCodeBlock
-                  key={snippet.title}
-                  code={snippet.code}
-                  language={command ? "bash" : language}
-                  title={command ? undefined : snippet.title}
-                />
-              );
-            })}
-          </>
-        )}
-      </SetupStep>
-
-      {/* Connector */}
-      <div className="ml-[33px] h-3 w-px bg-slate-200" />
-
-      {/* ── Step 3: Configure environment ───────────────────────────── */}
-      <SetupStep number={3} title="Configure environment" state="active">
-        <SecretStrip
-          secret={secretValue}
-          visible={secretVisible}
-          onToggleVisible={() => setSecretVisible((v) => !v)}
-          onCopy={() =>
-            handleCopy(
-              secretValue ?? "",
-              "Introspection secret",
-            )
-          }
-          onRotate={handleRotate}
-          rotating={rotating}
-        />
-        <p className="text-sm text-slate-600">
-          Map these into your deployment&apos;s secret manager, or paste them straight into your shell.
-        </p>
-        <SdkCodeBlock
-          code={envSnippet}
-          language={shell}
-          title={shell === "dotenv" ? ".env" : undefined}
-        />
-      </SetupStep>
-
-      {/* Connector */}
-      <div className="ml-[33px] h-3 w-px bg-slate-200" />
-
-      {/* ── Step 4: Deploy your server ──────────────────────────────── */}
-      <div id={SETUP_ANCHORS.deploy} className="scroll-mt-20">
-        <DeployServerStep number={4} application={application} language={language} />
-      </div>
-
-      {/* Connector */}
-      <div className="ml-[33px] h-3 w-px bg-slate-200" />
-
-      {/* ── Step 5: Verify protection ───────────────────────────────── */}
-      <SetupStep
-        number={5}
-        title="Verify protection"
-        state={step4State}
-        summary={
-          step4State === "done"
-            ? `Protection check passed and AuthSec has the SDK manifest. Launch is unlocked.`
-            : undefined
-        }
-      >
-        <p className="text-sm text-slate-600">
-          AuthSec calls your deployed server the way Claude or VS Code would, and
-          checks that it&apos;s locked, points apps to AuthSec, and that this
-          console is set up for the people who&apos;ll sign in.
-        </p>
-        {validationChecks.length > 0 ? (
-          <ProtectionCheckResults
-            applicationId={application.id}
-            checks={validationChecks}
-            onRecheck={handleValidate}
-            rechecking={validating}
-          />
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={handleValidate} disabled={validating}>
-              {validating ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="mr-2 size-4" />
-              )}
-              {validating ? "Checking your server…" : "Run protection check"}
-            </Button>
-            {application.last_validation_status ? (
-              <span className="text-sm text-slate-500">
-                Last check{" "}
-                {protectionPassed ? "passed" : "needed attention"}. Run it again to
-                see the details.
+                <TabsTrigger value="manual">Manual install</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div className="flex items-center gap-2.5">
+              <span id="setup-sdk-label" className="text-[11px] font-bold tracking-[0.04em] text-slate-400 uppercase">
+                Supported SDKs
               </span>
-            ) : null}
+              <Tabs value={language} onValueChange={(v) => setParam("lang", v)}>
+                <TabsList aria-labelledby="setup-sdk-label">
+                  {LANG_VALUES.map((l) => (
+                    <TabsTrigger key={l} value={l}>
+                      {INTEGRATION_LANGUAGE_LABELS[l]}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
           </div>
-        )}
-        <p className="flex items-center gap-2 text-[13px] text-slate-600">
-          {manifestLoading ? (
-            <Loader2 className="size-3.5 animate-spin text-slate-400" aria-hidden />
-          ) : manifestPassed ? (
-            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
-          ) : (
-            <span className="size-2 rounded-full bg-slate-300" aria-hidden />
-          )}
-          {manifest?.last_success
-            ? `Your SDK sent its tool list: ${manifest.last_success.tool_count ?? "?"} tools${
-                manifest.last_success.manifest_version
-                  ? ` (v${manifest.last_success.manifest_version})`
-                  : ""
-              }.`
-            : "Your SDK hasn't sent its tool list yet. It does this the first time an app lists your tools."}
-        </p>
-      </SetupStep>
-      {/* ── Connector */}
-      <div className="ml-[33px] h-3 w-px bg-slate-200" />
 
-      {/* ── Client registration settings ────────────────────────────── */}
-      <div id={SETUP_ANCHORS.registration} className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-            <Settings2 className="size-4" />
-          </span>
-          <div>
-            <h3 className="text-[15px] font-semibold text-slate-950">Client registration</h3>
-            <p className="text-sm text-slate-500">
-              Control how AI agents and apps can register to access this MCP server.
-            </p>
-          </div>
-        </div>
-        <div className="space-y-3">
-          <RegistrationModeRow
-            mode="prereg"
-            label="Pre-registration"
-            description="Admin creates a client in the UI and copies the client_id to the agent's .env. Best for controlled, named deployments."
-            enabled={regModes.includes("prereg")}
-            saving={savingModes}
-            onToggle={() => toggleMode("prereg")}
-          />
-          <RegistrationModeRow
-            mode="dcr"
-            label="Dynamic Client Registration (DCR)"
-            description="Agent calls POST /oauth/register at startup and gets its own client_id per install. Used by Claude Code, Cursor, and most MCP clients."
-            enabled={regModes.includes("dcr")}
-            saving={savingModes}
-            onToggle={() => toggleMode("dcr")}
-          />
-          <RegistrationModeRow
-            mode="cimd"
-            label="Client-Initiated Metadata Discovery (CIMD)"
-            description="Agent hosts a JSON file at a public URL; that URL becomes the client_id. One identity across all installs."
-            enabled={regModes.includes("cimd")}
-            saving={savingModes}
-            onToggle={() => toggleMode("cimd")}
-          />
-        </div>
-        {regModes.length === 0 && (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-            No registration mode is enabled — no clients can connect to this application.
+          {installMode === "agent" ? (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-600">
+                Open your server&apos;s project in Claude Code, Cursor or another coding agent and paste this prompt. It adds the {languageLabel} SDK
+                using this app&apos;s real values.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => void handleCopy(prompt, "Prompt")}>
+                  <Copy className="size-4" aria-hidden />
+                  Copy prompt
+                </Button>
+                <Button variant="ghost" onClick={() => setPromptOpen((o) => !o)} aria-expanded={promptOpen}>
+                  {promptOpen ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                  {promptOpen ? "Hide prompt" : "Preview prompt"}
+                </Button>
+              </div>
+              {promptOpen ? (
+                <SdkCodeBlock code={prompt} language="prompt" title={`Coding-agent prompt · ${languageLabel}`} maxHeight={288} />
+              ) : null}
+            </div>
+          ) : (
+            <ol className="space-y-4">
+              {sdkContent.snippets.map((snippet, i) => {
+                const command = snippet.title === "Install" || snippet.title === "Run";
+                const label = snippet.title === "Install" ? "Install the SDK" : snippet.title === "Run" ? "Run it" : `Add it to ${snippet.title}`;
+                return (
+                  <li key={snippet.title} className="space-y-2">
+                    <p className="text-[13px] font-semibold text-slate-900">
+                      {i + 1}. {label}
+                    </p>
+                    <SdkCodeBlock code={snippet.code} language={command ? "bash" : language} title={command ? undefined : snippet.title} />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </SetupStep>
+
+        {/* ── 2. Add your settings ────────────────────────────────────── */}
+        <SetupStep {...stepProps("env")} nextLabel="Done, next step" onNext={() => finishStep("env")}>
+          <p className="text-sm text-slate-600">
+            Your server reads these when it starts. Put them in your host&apos;s secret settings, or paste them into the terminal where you run it.
           </p>
-        )}
+          <SecretNotice rejected={signal.kind === "rejected"} hasSecret={Boolean(secretValue)} onRotate={handleRotate} rotating={rotating} />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span id="setup-format-label" className="text-[11px] font-bold tracking-[0.04em] text-slate-400 uppercase">
+                  Format
+                </span>
+                <Tabs value={shell} onValueChange={(v) => setParam("os", v)}>
+                  <TabsList aria-labelledby="setup-format-label">
+                    {SHELL_VALUES.map((s) => (
+                      <TabsTrigger key={s} value={s}>
+                        {SHELL_TAB_LABELS[s]}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
+              <Button size="sm" onClick={() => void handleCopy(envSnippet, "Settings")}>
+                <Copy className="size-3.5" aria-hidden />
+                Copy settings
+              </Button>
+            </div>
+            <SdkCodeBlock code={envSnippet} language={shell} title={shell === "dotenv" ? ".env" : undefined} />
+          </div>
+        </SetupStep>
+
+        {/* ── 3. Deploy to <address> ─────────────────────────────────── */}
+        <SetupStep {...stepProps("deploy")} nextLabel="Done, check it" onNext={() => finishStep("deploy")}>
+          <DeployServerStep application={application} language={language} />
+        </SetupStep>
+
+        {/* ── 4. Check it's protected ─────────────────────────────────── */}
+        <SetupStep {...stepProps("verify")}>
+          <p className="text-sm text-slate-600">
+            AuthSec calls your server the way Claude or Cursor would, and confirms that only signed-in people get through.
+          </p>
+          {validationChecks.length > 0 ? (
+            <ProtectionCheckResults
+              applicationId={application.id}
+              checks={validationChecks}
+              onRecheck={handleValidate}
+              rechecking={validating}
+              onGoToStep={goToAnchor}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={() => void handleValidate()} disabled={validating}>
+                {validating ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
+                {validating ? "Checking your server…" : "Run the check"}
+              </Button>
+              {application.last_validation_status ? (
+                <span className="text-sm text-slate-500">
+                  Last check {protectionPassed ? "passed" : "found problems"}
+                  {application.last_validated_at ? ` ${ago(application.last_validated_at)}` : ""}. Run it again to see the details.
+                </span>
+              ) : null}
+            </div>
+          )}
+          {protectionPassed ? <ProtectedNext applicationId={application.id} name={application.name} uri={serverUri} /> : null}
+        </SetupStep>
       </div>
     </div>
   );
@@ -469,100 +395,137 @@ export default function ApplicationSetupPage() {
 
 // ── Sub-components ────────────────────────────────────────────────────────
 
-function SecretStrip({
-  secret,
-  visible,
-  onToggleVisible,
-  onCopy,
-  onRotate,
-  rotating,
+/** Progress, and whether AuthSec has heard from the server yet. */
+function StatusBar({
+  done,
+  signal,
+  loading,
+  protectedNow,
+  onFixSecret,
 }: {
-  secret: string | null;
-  visible: boolean;
-  onToggleVisible: () => void;
-  onCopy: () => void;
-  onRotate: () => void;
-  rotating: boolean;
+  done: number;
+  signal: ServerSignal;
+  loading: boolean;
+  /** The last check passed, so there's nothing to wait for even without a check-in. */
+  protectedNow: boolean;
+  onFixSecret: () => void;
 }) {
+  const total = SETUP_STEP_ORDER.length;
   return (
-    <div
-      className={cn(
-        "flex items-center gap-3 rounded-lg border px-4 py-3",
-        secret ? "border-amber-200 bg-amber-50/60" : "border-slate-200 bg-slate-50",
-      )}
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-amber-700">
-          One-time introspection secret
-        </p>
-        <code className="mt-0.5 block truncate font-mono text-[12px] leading-relaxed text-slate-800">
-          {secret
-            ? visible
-              ? secret
-              : "•".repeat(48)
-            : "Rotate to generate a new value."}
-        </code>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="text-[13px] font-semibold text-slate-900">
+          {done} of {total} done
+        </span>
+        <span
+          role="progressbar"
+          aria-label="Setup progress"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"
+        >
+          <span className="block h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
+        </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="outline" onClick={onCopy} disabled={!secret} className="h-7">
-          <Copy className="mr-1 size-3" /> Copy
-        </Button>
-        <Button size="sm" variant="outline" onClick={onToggleVisible} disabled={!secret} className="h-7">
-          {visible ? <EyeOff className="mr-1 size-3" /> : <Eye className="mr-1 size-3" />}
-          {visible ? "Hide" : "Show"}
-        </Button>
-        <Button size="sm" variant="outline" onClick={onRotate} disabled={rotating} className="h-7">
-          {rotating ? <Loader2 className="mr-1 size-3 animate-spin" /> : <RefreshCcw className="mr-1 size-3" />}
-          Rotate
-        </Button>
+
+      <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 text-[13px]">
+        {loading ? (
+          <>
+            <Loader2 className="size-3.5 animate-spin text-slate-400" aria-hidden />
+            <span className="text-slate-600">Looking for your server…</span>
+          </>
+        ) : signal.kind === "connected" ? (
+          <>
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
+            <span className="text-slate-700">
+              <span className="font-medium text-slate-900">Server connected</span>
+              {signal.toolCount !== null ? ` · ${signal.toolCount} ${signal.toolCount === 1 ? "tool" : "tools"}` : ""} · {ago(signal.at)}
+            </span>
+          </>
+        ) : signal.kind === "rejected" ? (
+          <>
+            <XCircle className="size-4 shrink-0 text-red-600" aria-hidden />
+            <span className="font-medium text-red-700">Your server checked in with the wrong secret</span>
+            <button type="button" onClick={onFixSecret} className="font-semibold text-blue-700 hover:underline">
+              Fix it
+            </button>
+          </>
+        ) : signal.kind === "waiting" && protectedNow ? (
+          <>
+            <ShieldCheck className="size-4 shrink-0 text-emerald-600" aria-hidden />
+            <span className="font-medium text-slate-900">Protected</span>
+          </>
+        ) : signal.kind === "failed" ? (
+          <>
+            <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
+            <span className="text-slate-700">{signal.reason}</span>
+          </>
+        ) : (
+          <>
+            <span className="relative flex size-2.5 shrink-0" aria-hidden>
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-blue-400 opacity-60 motion-reduce:animate-none" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-blue-500" />
+            </span>
+            <span className="text-slate-600">Waiting for your server to check in. It does when it starts with your settings.</span>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-function RegistrationModeRow({
-  label,
-  description,
-  enabled,
-  saving,
-  onToggle,
+/** Where the secret is, or how to get a new one. */
+function SecretNotice({
+  rejected,
+  hasSecret,
+  onRotate,
+  rotating,
 }: {
-  mode: string;
-  label: string;
-  description: string;
-  enabled: boolean;
-  saving: boolean;
-  onToggle: () => void;
+  rejected: boolean;
+  hasSecret: boolean;
+  onRotate: () => void;
+  rotating: boolean;
 }) {
+  const tone = rejected ? "border-red-200 bg-red-50" : hasSecret ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50";
+  const text = rejected
+    ? "Your server checked in with a secret AuthSec doesn't recognise. Make a new one, then update the settings where your server runs."
+    : hasSecret
+      ? "Your secret is in the settings below. AuthSec shows it only once, so copy them now."
+      : "Your secret was shown once, when you created this app, so it's a placeholder below. Lost it? Make a new one.";
   return (
-    <div
-      className={cn(
-        "flex items-start gap-4 rounded-lg border px-4 py-3 transition-colors",
-        enabled ? "border-blue-200 bg-blue-50/60" : "border-slate-200 bg-white",
+    <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3", tone)}>
+      <p className="flex min-w-0 flex-1 basis-64 items-start gap-2 text-[13px] text-slate-700">
+        <KeyRound className={cn("mt-0.5 size-4 shrink-0", rejected ? "text-red-600" : "text-amber-600")} aria-hidden />
+        {text}
+      </p>
+      {hasSecret && !rejected ? null : (
+        <Button size="sm" variant="outline" onClick={onRotate} disabled={rotating} className="bg-white">
+          {rotating ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCcw className="size-3.5" />}
+          Make a new secret
+        </Button>
       )}
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-slate-900">{label}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{description}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        disabled={saving}
-        onClick={onToggle}
-        className={cn(
-          "relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50",
-          enabled ? "bg-blue-600" : "bg-slate-200",
-        )}
+    </div>
+  );
+}
+
+/** After a passing check: try it from a real app, then what to do next. */
+function ProtectedNext({ applicationId, name, uri }: { applicationId: string; name: string; uri: string }) {
+  return (
+    <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+      <p className="flex items-center gap-2 text-[14px] font-semibold text-emerald-900">
+        <ShieldCheck className="size-4" aria-hidden />
+        Your server is protected
+      </p>
+      <p className="text-sm text-slate-700">Try it from Claude Code. It asks you to sign in before it can use your tools:</p>
+      <SdkCodeBlock code={`claude mcp add --transport http ${cliName(name)} ${uri}`} language="bash" />
+      <Link
+        to={`/applications/${applicationId}/tools`}
+        className="inline-flex items-center gap-1 text-[13px] font-semibold text-blue-700 hover:text-blue-800 hover:underline"
       >
-        <span
-          className={cn(
-            "pointer-events-none inline-block size-4 rounded-full bg-white shadow-sm transition-transform",
-            enabled ? "translate-x-4" : "translate-x-0",
-          )}
-        />
-      </button>
+        Next: choose who can use each tool
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
     </div>
   );
 }

@@ -1,107 +1,112 @@
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/**
+ * - active: the step to do now
+ * - done:   finished (seen by AuthSec, or ticked by the person)
+ * - todo:   a later step
+ */
 export type SetupStepState = "active" | "done" | "todo";
 
+/**
+ * One step of Setup as an accordion row. The whole header opens and closes it;
+ * closed, it shows what the step asks for (or, once done, what was done).
+ */
 export function SetupStep({
+  id,
   number,
   title,
   state,
+  open,
+  onToggle,
+  hint,
   summary,
-  onEdit,
+  nextLabel,
+  onNext,
   children,
 }: {
+  /** Anchor for fix links that point here. */
+  id: string;
   number: number;
-  title: ReactNode;
+  title: string;
   state: SetupStepState;
-  /** Shown inline in the header row when state="done". */
+  open: boolean;
+  onToggle: () => void;
+  /** Closed and not done: what the step asks for. */
+  hint?: ReactNode;
+  /** Closed and done: what was done. */
   summary?: ReactNode;
-  onEdit?: () => void;
+  /** The button at the end of an open step, such as "Done, next step". */
+  nextLabel?: string;
+  onNext?: () => void;
   children: ReactNode;
 }) {
-  const collapsed = state === "done";
+  const done = state === "done";
+  const active = state === "active";
+  const titleId = `${id}-title`;
+  const bodyId = `${id}-body`;
+  const line = done ? summary : hint;
 
   return (
-    <div
+    <section
+      id={id}
+      aria-labelledby={titleId}
       className={cn(
-        // Base surface
-        "rounded-lg border bg-white transition",
-        // Active: left accent + slightly elevated shadow
-        state === "active" && [
-          "border-slate-200 border-l-[3px] border-l-blue-600",
-          "shadow-[0_1px_4px_rgba(15,23,42,0.06)]",
-        ],
-        // Done: emerald left accent + flat shadow
-        state === "done" && [
-          "border-slate-200 border-l-[3px] border-l-emerald-500",
-          "shadow-[0_1px_1px_rgba(15,23,42,0.02)]",
-        ],
-        // Todo: flat border, dimmed
-        state === "todo" && [
-          "border-slate-200",
-          "shadow-[0_1px_1px_rgba(15,23,42,0.02)]",
-          "opacity-50",
-        ],
+        "scroll-mt-20 rounded-xl border bg-white transition-shadow",
+        open ? "border-slate-300 shadow-[0_2px_8px_rgba(15,23,42,0.06)]" : "border-slate-200",
+        active && open && "ring-1 ring-blue-600/15",
       )}
     >
-      {/* ── Header ── */}
-      <header
-        className={cn(
-          "flex h-[52px] items-center gap-3 px-5",
-          state === "active" && "border-b border-slate-100",
-        )}
-      >
-        {/* Step badge */}
-        <span
-          className={cn(
-            "inline-flex size-[22px] shrink-0 items-center justify-center rounded-full",
-            state === "done"
-              ? "bg-emerald-600 text-white"
-              : state === "active"
-                ? "bg-blue-600 text-white"
-                : "bg-slate-200 text-slate-700",
-          )}
+      <h3 className="m-0">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className="flex w-full items-center gap-3.5 rounded-xl px-5 py-4 text-left hover:bg-slate-50/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600"
         >
-          {state === "done" ? (
-            <Check className="size-[11px]" strokeWidth={3} />
-          ) : (
-            <span className="text-[11px] font-bold leading-none">{number}</span>
-          )}
-        </span>
-
-        {/* Title */}
-        <h3 className="flex-1 text-[13px] font-semibold tracking-tight text-slate-950">
-          {title}
-        </h3>
-
-        {/* Inline summary when done */}
-        {collapsed && summary ? (
-          <p className="max-w-[32rem] truncate text-[12px] text-slate-500">
-            {summary}
-          </p>
-        ) : null}
-
-        {/* Edit button */}
-        {collapsed && onEdit ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onEdit}
-            className="h-7 text-xs text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+          <span
+            className={cn(
+              "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold",
+              done && "bg-emerald-600 text-white",
+              active && "bg-blue-600 text-white",
+              state === "todo" && "border border-slate-300 bg-white text-slate-500",
+            )}
           >
-            Edit
-          </Button>
-        ) : null}
-      </header>
+            {done ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : number}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span id={titleId} className="block text-[14px] font-semibold [overflow-wrap:anywhere] text-slate-950">
+              {title}
+            </span>
+            {!open && line ? <span className="mt-0.5 block truncate text-[13px] font-normal text-slate-500">{line}</span> : null}
+          </span>
+          {done ? (
+            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Done</span>
+          ) : active ? (
+            <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">Do this now</span>
+          ) : null}
+          <ChevronDown className={cn("size-4 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} aria-hidden />
+        </button>
+      </h3>
 
-      {/* ── Body — rendered for active and todo; hidden (collapsed) only for done ── */}
-      {state !== "done" ? (
-        <div className="space-y-4 px-5 py-5">{children}</div>
+      {open ? (
+        <div id={bodyId} className="space-y-4 border-t border-slate-100 px-5 pt-4 pb-5 sm:pl-[66px]">
+          {children}
+          {nextLabel && onNext ? (
+            <div className="flex justify-end pt-1">
+              <Button size="sm" onClick={onNext}>
+                {nextLabel}
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 

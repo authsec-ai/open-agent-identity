@@ -223,7 +223,11 @@ export default function CreateApplicationPage() {
                     value={form.public_base_url}
                     onChange={handleField("public_base_url")}
                     placeholder="https://mcp.example.com"
+                    aria-describedby="fBase-hint"
                   />
+                  <p id="fBase-hint" className="wiz-hint">
+                    Where your server will live. It doesn&apos;t need to be running yet: you deploy it during Setup.
+                  </p>
                 </div>
                 <div className="field full">
                   <label className="field-label" htmlFor="fPath">

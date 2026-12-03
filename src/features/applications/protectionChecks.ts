@@ -13,17 +13,14 @@
 import type { ResourceServerValidationCheck } from "@/app/api/resourceServersApi";
 import { DOCS } from "@/lib/docs";
 
+import { SETUP_STEP_IDS } from "./setupSteps";
+
 export type CheckGroup = "server" | "setup" | "outcome";
 
 export type CheckAction =
   | { kind: "link"; label: string; tab: string }
   | { kind: "scroll"; label: string; targetId: string };
 
-/** Anchors on the setup page that a fix can scroll to. */
-export const SETUP_ANCHORS = {
-  deploy: "setup-deploy-server",
-  registration: "setup-client-registration",
-} as const;
 
 interface CheckDefinition {
   title: string;
@@ -41,7 +38,7 @@ interface CheckDefinition {
 const DEPLOY_ACTION: CheckAction = {
   kind: "scroll",
   label: "See deploy steps",
-  targetId: SETUP_ANCHORS.deploy,
+  targetId: SETUP_STEP_IDS.deploy,
 };
 
 export const CHECK_DEFINITIONS: Record<string, CheckDefinition> = {
@@ -82,7 +79,7 @@ export const CHECK_DEFINITIONS: Record<string, CheckDefinition> = {
     why: "Claude, Cursor and VS Code need a way to register before they can sign in.",
     caption: "dynamic / pre-registered clients",
     group: "setup",
-    action: { kind: "scroll", label: "Registration settings", targetId: SETUP_ANCHORS.registration },
+    action: { kind: "link", label: "Registration settings", tab: "clients" },
     docs: DOCS.clients,
   },
   browser_login: {
@@ -134,7 +131,7 @@ export function classifyProblem(message: string): ProblemKind {
 const WAKING_UP =
   "Your server didn't answer in time. If it's on a free plan like Render's, it may be waking up: wait a minute, then check again.";
 const UNREACHABLE =
-  "We couldn't reach your server. Check that it's deployed and that the public URL in step 4 is right.";
+  "We couldn't reach your server. Check that it's deployed and that the address in the Deploy step is right.";
 
 function serverFix(key: string, message: string): string {
   const kind = classifyProblem(message);
@@ -159,7 +156,7 @@ const SETUP_FIXES: Record<string, string> = {
   discovery:
     "AuthSec doesn't know your tools yet. Your server's SDK sends them the first time it runs, or you can refresh them on the Tools tab.",
   default_access: "New users can sign in but can't use any tool. Pick the role they start with.",
-  client_registration: "No app can connect yet. Turn on self-registration (DCR) below, or add a client.",
+  client_registration: "No app can connect yet. Turn on self-registration (DCR) on the Clients tab, or add a client there.",
 };
 
 export function isPassing(status: string | undefined): boolean {

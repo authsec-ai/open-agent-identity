@@ -1,5 +1,6 @@
 import { ClientsTable } from "@/features/clients/ClientsTable";
 import { useApplicationContext } from "./useApplicationContext";
+import { ClientRegistrationSettings } from "./components/ClientRegistrationSettings";
 
 export default function ApplicationClientsPage() {
   const { application } = useApplicationContext();
@@ -11,11 +12,13 @@ export default function ApplicationClientsPage() {
           Clients
         </h2>
         <p className="text-sm text-muted-foreground">
-          OAuth clients with access to this application. Approve pending requests,
-          revoke access, and pre-register new clients from this view.
-          Revoking affects only this workspace.
+          Choose how apps connect, then manage the ones that have. Approve
+          pending requests, revoke access, or add a client yourself. Revoking
+          affects only this workspace.
         </p>
       </header>
+
+      <ClientRegistrationSettings application={application} />
 
       <ClientsTable
         scope={{ kind: "resource_server", rsId: application.id }}
