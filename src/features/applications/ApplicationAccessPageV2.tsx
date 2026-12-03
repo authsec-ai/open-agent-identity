@@ -860,6 +860,22 @@ function ThreeColumnMatrix({
               <NotFoundState subject="role">
                 It may have been deleted. Pick another role to manage its scopes.
               </NotFoundState>
+            ) : scopes.length === 0 ? (
+              <div className="rounded-md border border-dashed border-border bg-muted p-3 text-center">
+                <p className="text-sm font-medium text-foreground">No scopes yet</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Add one to start granting access.
+                </p>
+                {!showAddScope && (
+                  <Button
+                    variant="outline"
+                    className="mt-2 h-7 px-2 text-xs"
+                    onClick={() => setShowAddScope(true)}
+                  >
+                    <Plus className="mr-1 size-3.5" /> Add scope
+                  </Button>
+                )}
+              </div>
             ) : visibleScopes.length === 0 ? (
               <p className="text-sm text-muted-foreground">No scopes match this search.</p>
             ) : (

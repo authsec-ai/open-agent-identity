@@ -1,5 +1,5 @@
 /**
- * `CreateApplicationPage` — protected endpoint + access vocabulary picker.
+ * `CreateApplicationPage` — protected endpoint + optional (collapsed) starter-scopes picker.
  * Rebuilt to match the Console Refresh prototype (create-grid: form surfaces,
  * live Resource URI preview, scope-preset cards, "What AuthSec will do" rail),
  * wired to the real preset catalog + create mutation.
@@ -12,6 +12,8 @@ import { PageDocsLink } from "@/components/console/PageDocsLink";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   ExternalLink,
   Globe,
@@ -66,9 +68,11 @@ function presetPillLabel(preset: ScopePreset): string {
   return map[preset.id] ?? CATEGORY_PILL_LABEL[preset.category];
 }
 
+const PRESET_STEP = "Create <b>canonical AuthSec scopes</b> from the selected preset.";
+
 const WIZARD_STEPS = [
   "Generate a one-time <b>introspection secret</b>.",
-  "Create <b>canonical AuthSec scopes</b> from the selected preset.",
+  PRESET_STEP,
   "Ignore <b>legacy scopes</b> declared by the MCP server.",
   "Probe <b>protected-resource metadata</b>.",
   "Import <b>tools</b> from manifest or discovery.",
@@ -83,6 +87,7 @@ export default function CreateApplicationPage() {
   const [form, setForm] = useState<ResourceServerFormState>(DEFAULT_FORM);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [copied, setCopied] = useState(false);
+  const [scopesOpen, setScopesOpen] = useState(false);
 
   const base = (form.public_base_url || "https://mcp.example.com").trim().replace(/\/+$/, "");
   const rawPath = (form.protected_base_path || "").trim();
@@ -104,6 +109,19 @@ export default function CreateApplicationPage() {
         slugForApp(form.name) || "my_app",
       ),
     [presets, form.scope_preset_id, form.name],
+  );
+
+  const selectedPreset = presets.find((p) => p.id === form.scope_preset_id);
+  const isBlankPreset = !form.scope_preset_id || form.scope_preset_id === "blank";
+  const selectedPresetLabel = presetsLoading
+    ? "Loading…"
+    : isBlankPreset
+      ? "Blank"
+      : `${selectedPreset?.name ?? form.scope_preset_id}${selectedPreset?.recommended ? " (recommended)" : ""}`;
+
+  const wizardSteps = useMemo(
+    () => (isBlankPreset ? WIZARD_STEPS.filter((s) => s !== PRESET_STEP) : WIZARD_STEPS),
+    [isBlankPreset],
   );
 
   const handleField =
@@ -143,8 +161,8 @@ export default function CreateApplicationPage() {
             <p className="eyebrow">New protected application</p>
             <h1 className="sh-title">Create application</h1>
             <p className="sh-desc">
-              Register the endpoint, then pick a starter scope vocabulary. AuthSec guides protection,
-              tool review, access, testing, and launch after creation.
+              Register the endpoint. AuthSec guides protection, tools, access, testing, and launch
+              after creation.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -240,7 +258,32 @@ export default function CreateApplicationPage() {
             </div>
 
             <div className="surface">
-              <h2 className="surface-title">Access vocabulary</h2>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-3 text-left"
+                aria-expanded={scopesOpen}
+                aria-controls="starter-scopes-panel"
+                onClick={() => setScopesOpen((o) => !o)}
+              >
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="surface-title" style={{ margin: 0 }}>
+                    Starter scopes
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    (optional) · {selectedPresetLabel}
+                  </span>
+                </span>
+                {scopesOpen ? (
+                  <ChevronDown className="icon-sm shrink-0" />
+                ) : (
+                  <ChevronRight className="icon-sm shrink-0" />
+                )}
+              </button>
+              <p className="surface-sub" style={{ marginTop: 6, marginBottom: scopesOpen ? undefined : 0 }}>
+                You can add, edit, or remove scopes later under Access.
+              </p>
+              {scopesOpen && (
+              <div id="starter-scopes-panel">
               <p className="surface-sub">
                 AuthSec generates the canonical scope vocabulary. Server-defined scopes are treated as
                 legacy noise unless they already match this application namespace.
@@ -307,6 +350,8 @@ export default function CreateApplicationPage() {
                   })
                 )}
               </div>
+              </div>
+              )}
             </div>
 
             <div className="create-actions">
@@ -323,7 +368,7 @@ export default function CreateApplicationPage() {
             <div className="rail-card">
               <h3 className="rail-title">What AuthSec will do</h3>
               <div className="steps">
-                {WIZARD_STEPS.map((step, i) => (
+                {wizardSteps.map((step, i) => (
                   <div className="step" key={i}>
                     <span className="step-n">{i + 1}</span>
                     <span className="step-text" dangerouslySetInnerHTML={{ __html: step }} />
