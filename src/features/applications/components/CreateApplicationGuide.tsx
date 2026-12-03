@@ -8,7 +8,7 @@ import { useState } from "react";
 import { BookOpen, Code2, ExternalLink, Workflow } from "lucide-react";
 
 import type { ResourceServer } from "@/app/api/resourceServersApi";
-import { DOCS, DOCS_BASE } from "@/lib/docs";
+import { DOCS, SDK_PROTECT_DOCS } from "@/lib/docs";
 import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerHeader } from "@/components/console/detail";
 import { RightDrawer } from "@/components/primitives/RightDrawer";
@@ -26,11 +26,7 @@ import { ShowMeHowButton } from "../../tutorial/show-me/ShowMeHow";
 import type { ShowMeContext } from "../../tutorial/show-me/demoRun";
 
 /** The docs pages the code below is taken from. */
-const SDK_DOCS: Record<SnippetLanguage, string> = {
-  go: `${DOCS_BASE}/sdk/go/protect-mcp-server`,
-  typescript: `${DOCS_BASE}/sdk/typescript`,
-  python: `${DOCS_BASE}/sdk/python/protect-mcp-server`,
-};
+const SDK_DOCS: Record<SnippetLanguage, string> = SDK_PROTECT_DOCS;
 
 const LANGS: Array<{ id: IntegrationLanguage; label: string }> = [
   { id: "go", label: "Go" },

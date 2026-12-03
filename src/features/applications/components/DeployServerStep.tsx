@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DOCS_BASE } from "@/lib/docs";
+import { SDK_PROTECT_DOCS } from "@/lib/docs";
 
 import { computeResourceURI, type IntegrationLanguage } from "../../resource-servers/resource-server-utils";
 
@@ -22,11 +22,7 @@ const RUN: Record<IntegrationLanguage, { command: string; port: number }> = {
   typescript: { command: "npx tsx server.ts", port: 8080 },
 };
 
-const DEPLOY_DOCS: Record<IntegrationLanguage, string> = {
-  python: `${DOCS_BASE}/sdk/python/protect-mcp-server`,
-  go: `${DOCS_BASE}/sdk/go/protect-mcp-server`,
-  typescript: `${DOCS_BASE}/sdk/typescript`,
-};
+const DEPLOY_DOCS: Record<IntegrationLanguage, string> = SDK_PROTECT_DOCS;
 
 function normalizePath(path: string): string {
   const p = path.trim();

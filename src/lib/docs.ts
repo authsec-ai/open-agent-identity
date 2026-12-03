@@ -1,5 +1,18 @@
 export const DOCS_BASE = "https://docs.authsec.dev";
 
+/**
+ * The SDK guide for protecting an MCP server, per language. These are the pages
+ * the console's SDK code and coding-agent prompt follow; link here, not to an
+ * approximate page, wherever SDK docs are needed.
+ */
+export const SDK_PROTECT_DOCS = {
+  python: `${DOCS_BASE}/sdk/python/protect-mcp-server`,
+  go: `${DOCS_BASE}/sdk/go/protect-mcp-server`,
+  typescript: `${DOCS_BASE}/sdk/typescript`,
+} as const;
+
+export const GETTING_STARTED_DOCS = `${DOCS_BASE}/getting-started`;
+
 /** Docs pages the console links to. Every URL here was checked to exist. */
 export const DOCS = {
   home: DOCS_BASE,

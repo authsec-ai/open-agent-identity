@@ -1,4 +1,5 @@
 import config from "@/config";
+import { GETTING_STARTED_DOCS, SDK_PROTECT_DOCS } from "@/lib/docs";
 import type {
   CreateResourceServerRequest,
   ResourceServer,
@@ -212,24 +213,6 @@ export function buildResourceServerPayload(
     scope_preset_id: preset,
     default_access_enabled: form.default_access_enabled,
   };
-}
-
-export function buildScopeCleanupInstruction(server: ResourceServer): string {
-  const scopes = getDeclaredScopes(server);
-  const canonicalScopeList =
-    scopes.length > 0
-      ? scopes.map((scope) => `- ${scope}`).join("\n")
-      : "- Use only the AuthSec scopes shown in the Application Scopes tab.";
-
-  return `Remove or replace all hardcoded MCP/OAuth authorization scopes in this server.
-
-AuthSec is the source of truth for authorization. Do not enforce local legacy scopes such as read, write, admin, tools.read, tools.write, tools:read, tools:write, openid, profile, email, offline_access, default, all, or *.
-
-Use only these AuthSec canonical scopes for this application:
-${canonicalScopeList}
-
-The MCP server should define tools and execute tools. AuthSec defines access.
-Validate AuthSec-issued access tokens and check the canonical scopes above. Ignore or delete any predefined scope list that came from the MCP framework, examples, or old server code.`;
 }
 
 type IntegrationSnippet = {
@@ -595,187 +578,167 @@ export function getOSDefaultShell(): EnvShell {
   return "bash";
 }
 
-/** Per-language SDK terminology so the prompt body matches the language tab. */
-type LanguagePromptProfile = {
-  installLine: string;
-  importGuidance: string;
-  /** Sentence used in step 1 ("Use the ... SDK's ... as the canonical integration path"). */
-  canonicalPathSentence: string;
-  /** Validation-checklist line describing the default setup primitive. */
-  validationDefaultPathLine: string;
-  /** Language-specific deep-link under docs.authsec.dev. */
-  sdkDocsURL: string;
+/**
+ * What the coding-agent prompt says for each SDK. Every line follows the SDK's
+ * protect-an-MCP-server guide (SDK_PROTECT_DOCS); keep them in step with it.
+ */
+type PromptProfile = {
+  /** Runtime the SDK needs. */
+  runtime: string;
+  install: string;
+  /** Oldest SDK release to accept. */
+  minVersion: string;
+  configure: string;
+  /** How to put the SDK in front of the MCP route. */
+  mount: string[];
+  /** How the server's tools reach AuthSec's Tools tab. */
+  tools: string;
+  run: string;
+  /** Behaviour that's specific to this SDK. */
+  notes: string[];
+  troubleshooting: Array<[symptom: string, fix: string]>;
 };
 
-const PROMPT_PROFILES: Record<IntegrationLanguage, LanguagePromptProfile> = {
-  go: {
-    installLine:
-      "Install the SDK with: go get github.com/authsec-ai/sdk-authsec/packages/go-sdk",
-    importGuidance: GO_IMPORT,
-    canonicalPathSentence:
-      "Use the Go SDK's `authsec.FromEnv()` for configuration and `authsec.MountMCP(mux, path, handler, cfg)` as the canonical integration path. Reach for `authsec.NewRuntime(cfg)` with `rt.Wrap` and `rt.ProtectedResourceHandler()` only when you must hand-wire an existing router. Do not hand-wire protected-resource metadata when the SDK can mount it.",
-    validationDefaultPathLine:
-      "the server uses `FromEnv` + `MountMCP` as the default setup path; use `NewRuntime` only for advanced manual router wiring",
-    sdkDocsURL: "https://docs.authsec.dev/sdk/go/protect-mcp-server",
-  },
-  typescript: {
-    installLine: "Install the SDK with: npm install @authsec/sdk express",
-    importGuidance: TS_IMPORT,
-    canonicalPathSentence:
-      "Use the TypeScript SDK's Runtime API: `await mountMCP(app, { config: loadConfigFromEnv(), path, tools })` on an Express app is the canonical integration path. Use `Runtime.create(loadConfigFromEnv())` and `runtime.authorize(token, toolId)` only for other frameworks. Do not use the legacy `runMcpServerWithOAuth` / `protectedByAuthSec` API for new servers, and do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
-    validationDefaultPathLine:
-      "the server uses `loadConfigFromEnv` + `mountMCP` as the default setup path; never short-circuit it with raw HTTP plumbing",
-    sdkDocsURL: "https://docs.authsec.dev/sdk/typescript",
-  },
-  python: {
-    installLine: "Install the SDK with: pip install authsec-sdk",
-    importGuidance: PY_IMPORT,
-    canonicalPathSentence:
-      "Use the Python SDK's `cfg = from_env()` for configuration and `mount_mcp(app, path, mcp, cfg)` on a FastAPI app as the canonical integration path. Do not hand-wire protected-resource metadata or bearer challenges — the SDK emits them.",
-    validationDefaultPathLine:
-      "the server uses `from_env` + `mount_mcp` as the default setup path; never short-circuit it with raw ASGI/WSGI plumbing",
-    sdkDocsURL: "https://docs.authsec.dev/sdk/python/protect-mcp-server",
-  },
+const PROMPT_PROFILES: Record<IntegrationLanguage, (path: string) => PromptProfile> = {
+  python: (path) => ({
+    runtime: "Python 3.10 or newer",
+    install: "pip install authsec-sdk fastapi uvicorn python-dotenv mcp",
+    minVersion: "authsec-sdk 4.4.3",
+    configure: "`cfg = from_env()` reads every AUTHSEC_* variable. Call `load_dotenv()` first if the project keeps its settings in a .env file.",
+    mount: [
+      `\`mount_mcp(app, "${path}", handler, cfg)\` on the FastAPI or Starlette app is the entire integration.`,
+      "`handler` can be a FastMCP instance, an async request handler (`async def handler(request) -> Response`), or a full ASGI app wrapped with `wrap_asgi_handler(asgi_app)`.",
+    ],
+    tools:
+      "When `handler` is a FastMCP instance you MUST set `cfg.tool_inventory_provider` to a function that returns a `ManifestTool` (name, description, input_schema, optional suggested_scopes) for every tool. Without it the server still runs, but logs `authsec manifest publish failed (non-fatal)` and no tools appear in AuthSec. Alternatively pass `rpc_handler=` to `mount_mcp` and the SDK lists the tools itself.",
+    run: "uvicorn server:app --host 0.0.0.0 --port 8000   (use the project's own module and port)",
+    notes: ["Permission changes made in AuthSec reach the running server within about 30 seconds. No redeploy needed."],
+    troubleshooting: [
+      ["Tools don't appear in AuthSec", "`tool_inventory_provider` isn't set, or the manifest publish failed. Look for `authsec manifest publish failed` in the startup log."],
+      ["`remote_required` denies everything", "The server can't reach AuthSec. Failing closed is deliberate; check the network and the introspection credentials."],
+    ],
+  }),
+  go: (path) => ({
+    runtime: "Go 1.24 or newer",
+    install: "go get github.com/authsec-ai/sdk-authsec/packages/go-sdk",
+    minVersion: "github.com/authsec-ai/sdk-authsec/packages/go-sdk v0.3.1",
+    configure: "`cfg := authsec.FromEnv()` reads every AUTHSEC_* variable. It only parses: `MountMCP` validates the config and returns an error that names any missing field.",
+    mount: [
+      `With net/http's \`*http.ServeMux\`: \`authsec.MountMCP(mux, "${path}", handler, cfg)\` registers the protected route and the metadata route. \`log.Fatal\` on its error.`,
+      `Behind chi, gin or gorilla: \`rt, err := authsec.NewRuntime(cfg)\`, then \`router.Handle("${path}", rt.Wrap(handler))\` and \`router.Handle(authsec.BuildResourceMetadataPath(cfg.ResourceURI), rt.ProtectedResourceHandler())\`. Leaving out the metadata route breaks OAuth discovery.`,
+    ],
+    tools:
+      "Usually nothing to do: at startup the SDK lists the tools itself with a synthetic tools/list against your un-wrapped handler. Set `cfg.ToolInventoryProvider` (returning `[]authsec.ManifestTool` with Name, Description, InputSchema, SuggestedScopes) only when that can't work (custom auth on initialize, a non-HTTP transport) or to suggest a scope per tool. Don't rename tool names: AuthSec maps permissions by name.",
+    run: "go run .",
+    notes: [
+      "When the caller sent a token and a JSON-RPC body, a denial comes back in-band: HTTP 200 with a JSON-RPC error or a tools/call result with isError:true (codes -32003 for 403, -32001 for 401). That is expected, not a bug.",
+      "Permission changes made in AuthSec reach the running server within about 5 minutes. No redeploy needed.",
+    ],
+    troubleshooting: [
+      ["Startup fails with `policy fetch failed`", "Expected with `remote_required` before the app is launched in AuthSec. Finish launch, or during onboarding only use `AUTHSEC_POLICY_MODE=remote_with_local_fallback` with `AUTHSEC_TOOL_SCOPES_JSON`."],
+      ["`MountMCP` returns an invalid-config error", "`cfg.Validate()` names the missing or invalid field."],
+      ["The metadata path returns 404", "Use `authsec.BuildResourceMetadataPath(cfg.ResourceURI)`; for /mcp it is /.well-known/oauth-protected-resource/mcp."],
+      ["A request with `Authorization: Bearer garbage` gets 200", "`MountMCP` isn't wrapping the route the client calls."],
+    ],
+  }),
+  typescript: (path) => ({
+    runtime: "Node 18 or newer",
+    install: "npm install @authsec/sdk express",
+    minVersion: "@authsec/sdk 4.4.3",
+    configure: "`loadConfigFromEnv()` reads every AUTHSEC_* variable. It only parses: the runtime validates and throws an error that names any missing field.",
+    mount: [
+      `On Express: \`await mountMCP(app, { config: loadConfigFromEnv(), path: "${path}", tools: [...] })\`, after \`app.use(express.json())\` and before your own \`${path}\` route. It's async, so await it. It serves the metadata route, publishes the tools and installs the auth middleware.`,
+      `Your \`app.post("${path}", ...)\` handler then only runs for authorized requests. Read the caller from \`(req as any).locals?.principal\` and use \`principal.subject\` (not \`principal.sub\`).`,
+      "On Fastify, Koa or another host: `const runtime = await Runtime.create(loadConfigFromEnv())`; per request `await runtime.authorize(bearerToken, toolId)` and, when `!result.allowed`, reply with `result.denial.status` and the `result.denial.wwwAuthenticate` header. Serve the metadata at `buildResourceMetadataPath(cfg.resourceUri)`.",
+    ],
+    tools:
+      "List every tool in the `tools` array of `mountMCP` (name, description, suggested_scopes). suggested_scopes are only hints for the admin; AuthSec decides the real permission.",
+    run: "Start it the way the project already does (for example `npx tsx server.ts`); the docs example listens on 8080.",
+    notes: [
+      "Use the Runtime API (`mountMCP` / `Runtime`). Don't use the legacy `protectedByAuthSec` / `runMcpServerWithOAuth` API.",
+      "Permission changes made in AuthSec reach the running server within about 5 minutes. No redeploy needed.",
+    ],
+    troubleshooting: [
+      ["`mountMCP` throws at startup", "The error names the missing field, or the first policy fetch failed: with `remote_required` that happens before the app is launched in AuthSec. Finish launch, or relax `AUTHSEC_POLICY_MODE` during onboarding only."],
+      ["503 policy_unavailable", "The server can't reach AuthSec. Check outbound network access and the introspection credentials."],
+      ["npm complains about crypto or fetch", "Node is older than 18."],
+    ],
+  }),
 };
 
-export function buildIntegrationPrompt(
-  language: IntegrationLanguage,
-  server: ResourceServer,
-): string {
-  const metadataPath = computeMetadataPath(server.resource_uri);
+/** A Markdown list of `- item` lines. */
+const bullets = (items: string[]) => items.map((item) => `- ${item}`).join("\n");
+
+/**
+ * The prompt for "Coding agent · fastest" on Setup: everything a coding agent
+ * needs to add the chosen SDK to an existing MCP server, with this
+ * application's real values, the docs example, and how to check the result.
+ * The secret is never included; it comes from the Setup page's settings.
+ */
+export function buildIntegrationPrompt(language: IntegrationLanguage, server: ResourceServer): string {
+  const label = INTEGRATION_LANGUAGE_LABELS[language];
+  const path = server.protected_base_path || "/mcp";
+  const profile = PROMPT_PROFILES[language](path);
+  const docsUrl = SDK_PROTECT_DOCS[language];
   const metadataURL = computeMetadataURL(server.resource_uri);
-  const mcpEndpointURL = computeMcpEndpointURL(server);
-  const profile = PROMPT_PROFILES[language];
+  const mcpURL = computeMcpEndpointURL(server);
+  const scopes = getDeclaredScopes(server);
+  const example = buildSDKContent(language, server).snippets.find((s) => s.title !== "Install" && s.title !== "Run");
+  const fence = language === "typescript" ? "typescript" : language;
 
-  return `You are integrating AuthSec into an MCP server in ${INTEGRATION_LANGUAGE_LABELS[language]}.
+  return `# Add AuthSec to this ${label} MCP server
 
-Authoritative references (read these first, then implement):
-- Getting started: https://docs.authsec.dev/getting-started
-- ${INTEGRATION_LANGUAGE_LABELS[language]} SDK guide: ${profile.sdkDocsURL}
+You are adding AuthSec to the existing MCP server in this project. AuthSec's ${label} SDK wraps the MCP endpoint: it validates OAuth tokens, checks each tool call against permissions set in AuthSec, and publishes the server's metadata and tool list. The tool code itself should not change.
 
-Use these exact AuthSec and resource server values:
-- Resource server name: ${server.name}
-- Public base URL: ${server.public_base_url}
-- Protected base path: ${server.protected_base_path}
+## Read first
+These docs are the source of truth. Follow them over anything you remember.
+- ${label} SDK guide: ${docsUrl}
+- Getting started: ${GETTING_STARTED_DOCS}
+
+## This application
+- Name: ${server.name}
 - Resource URI: ${server.resource_uri}
-- MCP endpoint URL: ${mcpEndpointURL}
-- Metadata path: ${metadataPath}
-- Metadata URL: ${metadataURL}
-- AuthSec canonical scopes: ${getDeclaredScopes(server).join(", ") || "none configured yet"}
-- Registration modes: ${(server.registration_modes ?? []).join(", ") || "none declared"}
-- OAuth issuer: ${computeOAuthIssuerURL()}
-- AuthSec API / SDK policy server: ${computeAuthSecAPIOrigin()}
-- Authorization endpoint: ${computeAuthorizeURL()}
-- Token endpoint: ${computeTokenURL()}
-- JWKS endpoint: ${computeJwksURL()}
-- Introspection endpoint: ${computeIntrospectionURL()}
-- Resource server registry endpoint: ${computeResourceServerRegistryURL()}
+- MCP endpoint: ${mcpURL}
+- Metadata URL the SDK will serve: ${metadataURL}
+- AuthSec issuer: ${computeOAuthIssuerURL()}
+- Permissions (scopes) defined in AuthSec: ${scopes.length > 0 ? scopes.join(", ") : "none yet"}
 
-SDK version (pin to this minor or newer — older versions have known
-401-handling crashes when admins revoke access mid-session):
-- TypeScript: @authsec/sdk ^4.4.3
-- Python:     authsec-sdk ^4.4.3
-- Go:         github.com/authsec-ai/sdk-authsec/packages/go-sdk v0.3.1 or newer
+## Steps
+1. Find the server's entry point and its MCP route (${path}). Keep the project's structure; change only what the integration needs.
+2. Install the SDK (needs ${profile.runtime}; use ${profile.minVersion} or newer):
+   ${profile.install}
+3. Load the settings: ${profile.configure} The values come from the AuthSec Setup page ("Add your settings"). Never hard-code or commit AUTHSEC_INTROSPECTION_CLIENT_SECRET.
+4. Put the SDK in front of the MCP route:
+${profile.mount.map((line) => `   - ${line}`).join("\n")}
+5. Tell AuthSec about the tools: ${profile.tools}
+6. Remove any authorization the server did on its own: hard-coded scope lists or checks left over from examples (read, write, admin, tools:read, openid, *). AuthSec decides who can call which tool.
+7. Run it: ${profile.run}
 
-AuthSec responsibilities:
-- Serve the authorization server for MCP OAuth and PAR-backed login flows
-- Issue and validate user tokens
-- Enforce RBAC and granted scopes
-- Provide protected-resource metadata and bearer challenges through the SDK
-- Maintain consent, auditability, and resource server registration
+## Example from the docs
+Adapt this to the project; don't paste it over working code.
+\`\`\`${fence}
+${example?.code ?? ""}
+\`\`\`
 
-MCP server responsibilities:
-- Keep upstream service credentials server-side only
-- Execute the actual tools
-- Use only AuthSec canonical scopes for tool checks
-- Never forward AuthSec user tokens to any upstream system
+## Rules
+- Don't write token parsing, JWKS fetching, scope checks, WWW-Authenticate headers or the /.well-known metadata route yourself. The SDK does all of it.
+- AUTHSEC_RESOURCE_URI must be exactly ${server.resource_uri} (scheme, host and path), and the server must be reachable there. Any difference makes every call fail with invalid_audience.
+- Never forward the AuthSec token to another API. Keep upstream credentials on the server.
+- Keep AUTHSEC_POLICY_MODE=remote_required (fail closed) and AUTHSEC_VALIDATION_MODE=jwt_and_introspect in production.
+${bullets(profile.notes)}
 
-Scope cleanup requirement:
-${buildScopeCleanupInstruction(server)}
+## Check your work
+1. \`curl ${metadataURL}\` returns JSON whose "resource" is ${server.resource_uri}.
+2. \`curl -i -X POST ${mcpURL} -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'\` returns 401 with a WWW-Authenticate header.
+3. The startup log shows no "manifest publish failed".
+Then tell me to run "Check it's protected" on the AuthSec Setup page.
 
-${profile.installLine}
+## If something fails
+${bullets([
+  ["401 even with a fresh token", `AUTHSEC_RESOURCE_URI doesn't exactly match ${server.resource_uri}.`] as [string, string],
+  ...profile.troubleshooting,
+  ["Every tool call is denied (403)", "Expected until the tools are mapped and default access is on in AuthSec (Tools and Access tabs)."] as [string, string],
+].map(([symptom, fix]) => `${symptom}: ${fix}`))}
 
-Use this import baseline:
-${profile.importGuidance}
-
-Implement the integration in this order:
-1. ${profile.canonicalPathSentence}
-2. Configure the SDK through the AUTHSEC_* environment variables from the Setup page (issuer, authorization server, JWKS URL, introspection URL, resource server ID, resource URI, resource name, validation and policy mode, and the one-time introspection secret) and load them with the SDK's from-env helper.
-3. Preserve existing non-AuthSec server behavior unless AuthSec mode is explicitly enabled.
-4. Keep the upstream service credential separate from AuthSec tokens.
-5. Expose the protected MCP path at ${server.protected_base_path} and let the SDK derive metadata from ${server.resource_uri}.
-6. Treat ${metadataURL} as the discovery URL. For this path-based resource, the bare /.well-known/oauth-protected-resource path is not the canonical metadata route.
-7. Verify unauthenticated requests receive a Bearer challenge pointing clients to AuthSec metadata.
-8. Verify authenticated requests can only see tools permitted by granted scopes.
-
-Validation checklist:
-- tools/list hides unauthorized tools
-- tools/call returns insufficient_scope for blocked tools
-- the server emits protected-resource metadata at ${metadataURL}
-- ${profile.validationDefaultPathLine}
-- tokens are validated against AuthSec
-- upstream provider calls still use server-side credentials only
-- the configured resource URI remains ${server.resource_uri}
-
-Known gotchas — these are bugs we have actually shipped and rolled back; do
-not reintroduce them:
-
-1. Never hand-build the WWW-Authenticate header. Always go through the SDK's
-   buildWwwAuthenticate / build_www_authenticate helper. Older versions of
-   the SDK (pre-4.4.3) had a sanitizer that stripped CR/LF/NUL but let
-   non-ASCII bytes through. Hydra leaks smart quotes, U+00A0 non-breaking
-   spaces, U+200B zero-width spaces, and emoji into error_description from
-   localized error strings. Both Node's http.setHeader and ASGI/uvicorn
-   reject those bytes — the throw escaped the handler and the MCP client
-   got an HTML 500 error page instead of a clean 401 on revoke. The fix
-   is in 4.4.3: printable-ASCII-only sanitizer plus a try/catch fallback
-   to a minimal Bearer challenge.
-
-2. Never let an upstream error body reach the client raw. If you catch a
-   Hydra / introspection / JWKS error, log it server-side and respond with
-   a structured JSON 401/403 — the SDK's denial helpers already do this.
-   Surfacing raw HTML or stack traces over the MCP wire breaks every
-   client at once.
-
-3. Token revocation is server-side. When an admin clicks Revoke in the
-   AuthSec UI, AuthSec marks oauth_consent_grants.revoked_at and calls
-   Hydra to invalidate the consent session. The user's next request fails
-   introspection (active=false) and your SDK responds 401. You do not need
-   a local revocation list, a websocket, or a polling cache invalidation —
-   the introspection round-trip is the source of truth. The scope-matrix
-   TTL was lowered to 30 s in 4.4.2 specifically so revocation propagates
-   without operator intervention.
-
-4. Treat suspend as identical to revoke. When an end user is suspended,
-   the scope resolver returns zero scopes for them, introspection returns
-   active=false, and any in-flight tokens fail on their next call. Your
-   server does not need a separate "is the user suspended" check — the
-   401 path covers both.
-
-5. AuthSec canonical scopes only. Tool authorization checks must compare
-   against the scope strings listed above ("AuthSec canonical scopes"),
-   not against role names, group names, or upstream provider scopes.
-   Mixing these means a workspace admin's role change doesn't propagate
-   to your tool checks.
-
-6. The protected-resource metadata path is path-scoped. For a server at
-   ${server.resource_uri}, the discovery URL is ${metadataURL}, NOT the
-   bare /.well-known/oauth-protected-resource. Clients that look at the
-   bare path will think there is no AuthSec protection.
-
-7. Manifest publishing matters. The SDK publishes your tool manifest to
-   AuthSec on startup so admins can see which tools exist and bind scopes
-   to them. If you skip the manifest, scopes resolve correctly but admins
-   cannot grant per-tool access in the UI — they only see the underlying
-   scope strings.
-
-8. The OAuth audience is the exact MCP endpoint resource_uri
-   (${server.resource_uri}), including its protected path. It is not merely
-   the public_base_url or origin. The SDK enforces this at introspection time;
-   if you hand-rewrite aud, introspection returns active=false.
-
-
-When in doubt, defer to ${profile.sdkDocsURL} and https://docs.authsec.dev/getting-started rather than improvising.
-
-Generate production-grade integration code, not pseudocode.`;
+When you're done, list the files you changed and anything I still need to do (set the AUTHSEC_* variables where the server runs, deploy it).`;
 }
