@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Sparkles, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, GripVertical, Loader2, Pause, Play, RotateCcw, Sparkles, X } from "lucide-react";
 import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/lib/utils";
 import { useTutorialMode } from "@/hooks/useTutorialMode";
@@ -188,10 +188,75 @@ function pickCorner(target: DOMRect | null, cardHeight: number): Corner {
   return (Object.keys(areas) as Corner[]).find((c) => !overlaps(areas[c])) ?? "bottom-right";
 }
 
+const EDGE = 8;
+
+/**
+ * Lets the person drag the coach card by its header to anywhere on screen.
+ * Once moved it stays put across steps (kept inside the viewport); double-click
+ * the header to hand placement back to the automatic corner.
+ */
+function useDraggableCard() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const clamp = useCallback((x: number, y: number) => {
+    const w = ref.current?.offsetWidth ?? CARD_W;
+    const h = ref.current?.offsetHeight ?? 320;
+    return {
+      x: Math.min(Math.max(EDGE, x), Math.max(EDGE, window.innerWidth - w - EDGE)),
+      y: Math.min(Math.max(EDGE, y), Math.max(EDGE, window.innerHeight - h - EDGE)),
+    };
+  }, []);
+
+  const reclamp = useCallback(() => setPos((p) => (p ? clamp(p.x, p.y) : p)), [clamp]);
+
+  useEffect(() => {
+    window.addEventListener("resize", reclamp);
+    return () => window.removeEventListener("resize", reclamp);
+  }, [reclamp]);
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const card = ref.current;
+    if (!card) return;
+    e.preventDefault();
+    const r = card.getBoundingClientRect();
+    const dx = e.clientX - r.left;
+    const dy = e.clientY - r.top;
+    setDragging(true);
+    const move = (ev: PointerEvent) => setPos(clamp(ev.clientX - dx, ev.clientY - dy));
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  const handleProps = {
+    onPointerDown,
+    onDoubleClick: (e: ReactMouseEvent<HTMLElement>) => {
+      if (!(e.target as HTMLElement).closest("button")) setPos(null);
+    },
+    title: "Drag to move · double-click to snap back",
+    className: cn("touch-none select-none", dragging ? "cursor-grabbing" : "cursor-grab"),
+  };
+
+  return { ref, pos, dragging, reclamp, handleProps };
+}
+
 export function WalkthroughCoach() {
   const tutorial = useTutorialMode();
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [cardHeight, setCardHeight] = useState(0);
+  const drag = useDraggableCard();
+  const { reclamp } = drag;
+  // A taller step can push a moved card past the bottom edge; pull it back in.
+  useEffect(() => reclamp(), [cardHeight, reclamp]);
   const s = useWalkState();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -225,12 +290,21 @@ export function WalkthroughCoach() {
     );
   }
 
-  const card = "fixed z-[45] w-[min(92vw,380px)] transition-[top,bottom,left,right] duration-300 rounded-xl border border-(--color-border-subtle) bg-(color:--color-surface-raised) p-4 text-(color:--color-text) shadow-(--shadow-lg)";
+  const card = cn(
+    "fixed z-[45] w-[min(92vw,380px)] rounded-xl border border-(--color-border-subtle) bg-(color:--color-surface-raised) p-4 text-(color:--color-text) shadow-(--shadow-lg)",
+    !drag.dragging && "transition-[top,bottom,left,right] duration-300",
+  );
+  // Once dragged, the card sits where it was dropped instead of in an automatic corner.
+  const placement = (corner: Corner) =>
+    drag.pos
+      ? { className: card, style: { left: drag.pos.x, top: drag.pos.y } }
+      : { className: cn(card, CORNER_CLASS[corner]), style: undefined };
 
   if (s.finished) {
+    const p = placement("bottom-right");
     return (
-      <div role="dialog" aria-label={`${wt.title} complete`} className={cn(card, CORNER_CLASS["bottom-right"])}>
-        <div className="flex items-center gap-2 text-(--color-success)">
+      <div role="dialog" aria-label={`${wt.title} complete`} ref={drag.ref} className={p.className} style={p.style}>
+        <div {...drag.handleProps} className={cn("flex items-center gap-2 text-(--color-success)", drag.handleProps.className)}>
           <Sparkles className="size-4" />
           <span className="text-[12px] font-semibold uppercase tracking-wide">Walkthrough complete</span>
         </div>
@@ -260,6 +334,8 @@ export function WalkthroughCoach() {
     refreshDemoQueries(dispatch);
   };
 
+  const placed = placement(pickCorner(step.target ? targetRect : null, cardHeight));
+
   return (
     <>
       {step.target ? <Highlight find={step.target} onAppTab={isAppTabRoute(step.route)} stepKey={stepKey} onRect={setTargetRect} /> : null}
@@ -271,13 +347,18 @@ export function WalkthroughCoach() {
         role="dialog"
         aria-label={`${wt.title}, step ${s.step + 1} of ${wt.steps.length}`}
         ref={(el) => {
+          drag.ref.current = el;
           const h = el?.offsetHeight ?? 0;
           if (h && h !== cardHeight) setCardHeight(h);
         }}
-        className={cn(card, CORNER_CLASS[pickCorner(step.target ? targetRect : null, cardHeight)])}
+        className={placed.className}
+        style={placed.style}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-(--color-primary)">{wt.title}</span>
+        <div {...drag.handleProps} className={cn("flex items-center justify-between gap-2", drag.handleProps.className)}>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <GripVertical aria-hidden className="size-3.5 shrink-0 text-(--color-text-subtle)" />
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-(--color-primary)">{wt.title}</span>
+          </span>
           <div className="flex items-center gap-0.5">
             <button type="button" onClick={walk.pause} aria-label="Pause walkthrough" title="Pause" className="grid size-7 place-items-center rounded-md text-(--color-text-muted) hover:bg-(--color-hover)">
               <Pause className="size-3.5" />

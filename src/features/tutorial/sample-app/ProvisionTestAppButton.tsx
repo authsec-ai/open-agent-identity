@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, FlaskConical, Play, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, FlaskConical, RotateCcw, Trash2 } from "lucide-react";
 import { useAppDispatch } from "@/app/hooks";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,8 +18,10 @@ import { useWalkState, walk } from "../walkthroughs/model";
 import { startWalkthrough } from "../walkthroughs/start";
 import { hasSampleApp, removeSampleApp, requestSampleProvision } from "./provision";
 import { SAMPLE_APP, SAMPLE_APP_ID, SAMPLE_WALKTHROUGH_ID } from "./sampleData";
+import { SAMPLE_WALKTHROUGH } from "./walkthrough";
 
 const SETUP_PATH = `/applications/${SAMPLE_APP_ID}/setup`;
+const TEST_PATH = `/applications/${SAMPLE_APP_ID}/test`;
 
 /**
  * Provisions the sample MCP app in the Tutorial sandbox and starts its guided
@@ -58,10 +60,13 @@ export function ProvisionTestAppButton({ placement = "page" }: Props) {
     navigate(SETUP_PATH);
   };
 
-  const resume = () => {
-    if (walkState.activeId === SAMPLE_WALKTHROUGH_ID && !walkState.finished) walk.resume();
-    else walk.start(SAMPLE_WALKTHROUGH_ID);
-    navigate(SETUP_PATH);
+  /** Jumps the tour to its Test step so the Sample run panel is highlighted, not a stale earlier step. */
+  const openSampleRun = () => {
+    if (walkState.activeId !== SAMPLE_WALKTHROUGH_ID || walkState.finished) walk.start(SAMPLE_WALKTHROUGH_ID);
+    walk.resume();
+    const testStep = SAMPLE_WALKTHROUGH.steps.findIndex((s) => s.id === "test");
+    if (testStep >= 0) walk.goTo(testStep);
+    navigate(TEST_PATH);
   };
 
   const remove = () => {
@@ -81,10 +86,7 @@ export function ProvisionTestAppButton({ placement = "page" }: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={resume}>
-            <Play className="icon-sm" /> Resume tour
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate(`/applications/${SAMPLE_APP_ID}/test`)}>
+          <DropdownMenuItem onSelect={openSampleRun}>
             <FlaskConical className="icon-sm" /> Open sample run
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={provision}>
