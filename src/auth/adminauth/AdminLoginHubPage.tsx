@@ -39,6 +39,7 @@ import { encodeHandoff, decodeHandoff } from "@/utils/handoff";
 import { AuthSplitFrame } from "../components/AuthSplitFrame";
 import { AuthValuePanel } from "../components/AuthValuePanel";
 import { AuthStepHeader } from "../components/AuthStepHeader";
+import { shouldRedirectToWorkspace } from "./workspaceRedirect";
 
 type FlowStage = "idle" | "existing" | "register" | "otp";
 
@@ -104,6 +105,9 @@ const PROVIDER_ORDER: Record<string, number> = {
 
 const normalizeProviderKey = (value?: string | null) =>
   (value || "").trim().toLowerCase();
+
+/** The backend's minimum (AdminBootstrapInput: binding "min=10"). */
+const MIN_PASSWORD_LENGTH = 10;
 
 const getProviderDisplayName = (provider: UFlowOIDCProvider) => {
   const key = normalizeProviderKey(provider.provider_name);
@@ -758,10 +762,7 @@ export function AdminLoginHubPage() {
     if (response.exists && response.workspace_domain) {
       const currentDomain = window.location.hostname;
       const targetDomain = response.workspace_domain;
-      const shouldRedirect =
-        currentDomain !== targetDomain &&
-        !currentDomain.includes("localhost") &&
-        !currentDomain.includes("127.0.0.1");
+      const shouldRedirect = shouldRedirectToWorkspace(currentDomain, targetDomain);
 
       if (shouldRedirect) {
         const redirectUrl = buildRedirectUrl(
@@ -1179,8 +1180,8 @@ export function AdminLoginHubPage() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      toast.error("Password must be at least 8 characters");
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      toast.error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
       return;
     }
 
@@ -1234,11 +1235,9 @@ export function AdminLoginHubPage() {
       if ("data" in result) {
         toast.success("Account verified successfully!");
 
-        // Redirect to tenant domain for login — except on local dev hosts, which can't
-        // serve workspace sub-domains (same guard as the precheck redirect).
-        const host = window.location.hostname;
-        const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
-        if (tenantDomain && host !== tenantDomain && !isLocalHost) {
+        // Redirect to the workspace domain for login only when this UI serves it
+        // (same rule as the precheck redirect); otherwise sign in right here.
+        if (shouldRedirectToWorkspace(window.location.hostname, tenantDomain)) {
           const redirectUrl = buildRedirectUrl(
             tenantDomain,
             currentEmail,
@@ -1688,8 +1687,9 @@ export function AdminLoginHubPage() {
                           onChange={(event) =>
                             setNewPassword(event.target.value)
                           }
+                          minLength={MIN_PASSWORD_LENGTH}
                           className="h-11 rounded-xl"
-                          placeholder="Choose a password"
+                          placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                         />
                       </div>
                       <div className="w-full sm:w-4/5 sm:mx-auto space-y-2">
