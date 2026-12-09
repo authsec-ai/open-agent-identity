@@ -29,6 +29,7 @@ import { useListWorkspaceClientsQuery } from "@/app/api/mcpClientsApi";
 import {
   Bot,
   ClipboardList,
+  FlaskConical,
   Fingerprint,
   FolderSync,
   KeyRound,
@@ -84,6 +85,7 @@ interface NavItem {
 
 const NAV_DASHBOARD: NavItem[] = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Playground", url: "/playground", icon: FlaskConical },
 ];
 
 // PRIMARY OBJECT NAV — end users are the default workspace because they are

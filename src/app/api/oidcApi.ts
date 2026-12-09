@@ -292,7 +292,9 @@ export const oidcApi = createApi({
     credentials: "include",
     prepareHeaders: (headers) => {
       const session = getSessionData();
-      if (session?.token) {
+      // completeLocalLogin sends the end user's own token: keep it, or Hydra
+      // signs in the admin whose session is in this browser.
+      if (session?.token && !headers.has("Authorization")) {
         headers.set("Authorization", `Bearer ${session.token}`);
       }
       if (!headers.has("Content-Type")) {

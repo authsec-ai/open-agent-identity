@@ -43,7 +43,10 @@ const baseQuery = fetchBaseQuery({
   credentials: "include", // Include cookies in requests
   prepareHeaders: (headers) => {
     const session = getSessionData();
-    if (session?.token) {
+    // An endpoint that sends its own token (an end-user sign-in, a device
+    // flow) keeps it. Overwriting it with the admin session signed the
+    // admin in to Hydra instead of the end user.
+    if (session?.token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${session.token}`);
     }
     if (!headers.has("Content-Type")) {
@@ -179,6 +182,9 @@ export const baseApi = createApi({
     // deleted here (freeing an organisation to be added again).
     "GitHubApp",
     "GitHubInstallation",
+    // The Playground sandbox (state, runs, activity).
+    "Playground",
+    "PlaygroundRun",
     // Scan runs, tagged by BOTH run id and source id: the poller holds one run,
     // the history holds a source's list, and finishing a run changes both.
   ],
