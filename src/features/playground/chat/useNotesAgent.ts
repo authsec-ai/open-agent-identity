@@ -64,6 +64,8 @@ export type Connection = "none" | "connecting" | "waiting" | "ready" | "blocked"
 
 interface Saved {
   runId?: string;
+  /** The MCP servers the person chose to let the assistant use. */
+  chosen?: string[];
   items: ChatItem[];
   messages: AIMessage[];
   events: PanelEvent[];
@@ -173,6 +175,12 @@ export function useNotesAgent(
   const [connection, setConnection] = useState<Connection>("none");
   const [signInUrl, setSignInUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chosen, setChosenState] = useState<string[]>([]);
+  const chosenRef = useRef<string[]>([]);
+  const setChosen = (ids: string[]) => {
+    chosenRef.current = ids;
+    setChosenState(ids);
+  };
 
   const messages = useRef<AIMessage[]>([]);
   const runRef = useRef<PlaygroundRun | null>(null);
@@ -201,6 +209,7 @@ export function useNotesAgent(
     loaded.current = null;
     setItems(saved.items.map((x) => (x.kind === "assistant" ? { ...x, streaming: false } : x)));
     setEvents(saved.events);
+    setChosen(saved.chosen ?? []);
     messages.current = saved.messages;
     setRunBoth(null);
     setConnection("none");
@@ -233,6 +242,7 @@ export function useNotesAgent(
       messages.current = [];
       setItems([]);
       setEvents([]);
+      setChosen([]);
       setRunBoth(null);
       setConnection("none");
       setSignInUrl(null);
@@ -247,12 +257,12 @@ export function useNotesAgent(
   useEffect(() => {
     if (loaded.current !== person) return;
     try {
-      const saved: Saved = { runId: run?.id, items, messages: messages.current, events };
+      const saved: Saved = { runId: run?.id, chosen, items, messages: messages.current, events };
       sessionStorage.setItem(storageKey(person), JSON.stringify(saved));
     } catch {
       /* storage full: the chat still works */
     }
-  }, [person, run, items, events]);
+  }, [person, run, items, events, chosen]);
 
   const step = useCallback(
     async (runId: string, server: string, name: ServerStepKey) => {
@@ -458,7 +468,8 @@ export function useNotesAgent(
                   },
           );
         }
-        await connectAll(r.id);
+        // Only the servers the person chose: the rest stay out of reach.
+        await connectAll(r.id, (sv) => chosenRef.current.includes(sv.id));
       } catch (err) {
         win?.close();
         setSignInUrl(null);
@@ -666,7 +677,7 @@ export function useNotesAgent(
     if (!r) return;
     setConnection("connecting");
     addEvent({ title: "Trying again", say: "The agent asks AuthSec again, with the same sign-in, for each server it can't use yet.", tone: "info" });
-    await connectAll(r.id, (s) => serverStatus(runRef.current, s.id) !== "ready");
+    await connectAll(r.id, (s) => chosenRef.current.includes(s.id) && serverStatus(runRef.current, s.id) !== "ready");
   }, [connectAll, addEvent]);
 
   /** Connects (or reconnects) one server, for example one added in Applications. */
@@ -688,6 +699,46 @@ export function useNotesAgent(
     );
   }, [connection]);
 
+  /**
+   * Which MCP servers the assistant may use for this person. Before signing
+   * in it only marks the choice; once signed in, adding a server connects it
+   * (no new sign-in) and removing one revokes its token and drops its tools.
+   */
+  const chooseServer = useCallback(
+    async (serverId: string, use: boolean) => {
+      const server = serversRef.current.find((s) => s.id === serverId);
+      const name = server?.name ?? "that server";
+      const next = use ? [...new Set([...chosenRef.current, serverId])] : chosenRef.current.filter((x) => x !== serverId);
+      setChosen(next);
+      const r = runRef.current;
+      if (!r) return;
+      if (use) {
+        addEvent({
+          title: `You let the assistant use ${name}`,
+          say: `With the same sign-in, the agent now asks AuthSec for access to ${name}.`,
+          tone: "you",
+        });
+        await connectAll(r.id, (s) => s.id === serverId);
+        return;
+      }
+      try {
+        if (r.servers?.[serverId]) {
+          const v = (await serverStep({ id: r.id, server: serverId, step: "forget" }).unwrap()).run;
+          setRunBoth(v);
+        }
+        addEvent({
+          title: `You stopped the assistant using ${name}`,
+          say: `Its token for ${name} is revoked and its tools are gone: the assistant can't reach ${name} any more.`,
+          tone: "you",
+        });
+        setConnection(anyReady(runRef.current) ? "ready" : "blocked");
+      } catch (err) {
+        addEvent({ title: `Couldn't stop using ${name}`, say: errorText(err), tone: "blocked" });
+      }
+    },
+    [serverStep, connectAll, addEvent],
+  );
+
   /** Opens the login pop-up again (it was blocked or closed). */
   const reopenSignIn = useCallback(() => {
     if (!signInUrl) return;
@@ -702,7 +753,7 @@ export function useNotesAgent(
     const r = runRef.current;
     if (!r || busy || connection === "connecting" || connection === "waiting") return;
     for (const server of servers) {
-      if (resuming.current.has(server.id)) continue;
+      if (resuming.current.has(server.id) || !chosenRef.current.includes(server.id)) continue;
       const tok = r.servers?.[server.id]?.steps.token;
       const approved = server.approval === "approved" && tok?.error === "access_pending";
       const gotRole = (server.people[person] ?? "none") !== "none" && tok?.error === "no_role";
@@ -736,6 +787,8 @@ export function useNotesAgent(
     retryToken,
     retryServer,
     reopenSignIn,
+    chosen,
+    chooseServer,
     send,
     stop,
     newChat,

@@ -42,6 +42,7 @@ import {
 } from "@/app/api/playgroundApi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -255,6 +256,7 @@ function ServerRow({ server, person, personName, agent }: { server: PlaygroundSe
   const scopes = token?.status === "done" ? (token.scope ?? "").split(" ").filter(Boolean) : [];
   const roleId = server.people[person] ?? "none";
   const role = server.roles.find((r) => r.id === roleId);
+  const used = agent.chosen.includes(server.id);
 
   const changeRole = async (id: string) => {
     try {
@@ -301,12 +303,26 @@ function ServerRow({ server, person, personName, agent }: { server: PlaygroundSe
             sample
           </Badge>
         )}
-        <span className={cn("ml-auto shrink-0", STATUS[status].className)}>
-          {revoked ? "token revoked" : STATUS[status].label}
-          {status === "ready" && rs ? ` · ${rs.tools.length} tools` : ""}
+        <span className={cn("ml-auto shrink-0", used ? STATUS[status].className : "text-muted-foreground")}>
+          {!used ? "not used" : revoked ? "token revoked" : STATUS[status].label}
+          {used && status === "ready" && rs ? ` · ${rs.tools.length} tools` : ""}
         </span>
+        <label className="flex shrink-0 cursor-pointer items-center gap-1 text-muted-foreground" title={`Let the assistant use ${server.name} for ${personName}`}>
+          <Checkbox
+            checked={used}
+            disabled={!server.ready || agent.busy || agent.connection === "connecting" || agent.connection === "waiting"}
+            onCheckedChange={(v) => void agent.chooseServer(server.id, v === true)}
+            aria-label={`Let the assistant use ${server.name}`}
+          />
+          use
+        </label>
       </div>
-      {!server.ready ? (
+      {!used && server.ready ? (
+        <p className="mt-1 text-muted-foreground">
+          The assistant doesn't use {server.name} for {personName}. Tick <span className="font-medium">use</span> to let it
+          {agent.run ? " (no new sign-in needed)." : "."}
+        </p>
+      ) : !server.ready ? (
         <p className="mt-1 text-muted-foreground">Still being set up in Applications.</p>
       ) : (
         <>
@@ -411,7 +427,8 @@ function AuthSecPanel({
           )}
         </p>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          MCP servers the agent can use: Notes, and every MCP server in Applications. Each gets its own token.
+          Every MCP server in Applications. Tick <span className="font-medium">use</span> for the ones the assistant may use; each gets its
+          own token.
         </p>
         <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
           {servers.map((s) => (
@@ -479,6 +496,28 @@ function ConnectCard({
         AuthSec's real sign-in, in a pop-up: sign in, then allow the assistant on the consent screen. The assistant never sees the
         password; it gets tokens from AuthSec instead.
       </p>
+      <div className="mt-3 rounded-md border p-2.5">
+        <p className="text-xs font-medium">Which MCP servers may the assistant use for {name}?</p>
+        <ul className="mt-1.5 space-y-1">
+          {servers.map((s) => (
+            <li key={s.id}>
+              <label className={cn("flex items-center gap-2 text-sm", s.ready ? "cursor-pointer" : "opacity-60")}>
+                <Checkbox
+                  checked={agent.chosen.includes(s.id)}
+                  disabled={!s.ready || working || agent.connection === "waiting"}
+                  onCheckedChange={(v) => void agent.chooseServer(s.id, v === true)}
+                />
+                <span>{s.name}</span>
+                {!s.ready && <span className="text-xs text-muted-foreground">(still being set up)</span>}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1.5 text-[11px] text-muted-foreground">
+          {name} signs in once; the agent then gets a separate token only for the servers ticked here. You can change this later in the
+          panel.
+        </p>
+      </div>
       <p className="mt-2 text-muted-foreground">
         After the password, AuthSec's <span className="font-medium text-foreground">consent screen</span> asks {name} what the assistant may
         do and for how long. Tick what to allow, pick a length, and press <span className="font-medium text-foreground">Allow selected</span>.
@@ -502,10 +541,13 @@ function ConnectCard({
           )}
         </div>
       ) : (
-        <Button className="mt-3" onClick={() => void agent.connect(false)} disabled={working}>
-          {working ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
-          {working ? "Connecting…" : `Sign in as ${name}`}
-        </Button>
+        <div className="mt-3 flex items-center gap-3">
+          <Button onClick={() => void agent.connect(false)} disabled={working || agent.chosen.length === 0}>
+            {working ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
+            {working ? "Connecting…" : `Sign in as ${name}`}
+          </Button>
+          {agent.chosen.length === 0 && <span className="text-xs text-muted-foreground">Choose at least one server first.</span>}
+        </div>
       )}
     </div>
   );
@@ -523,6 +565,8 @@ export function Chat({ state }: { state: PlaygroundState }) {
   const servers = data?.servers ?? NO_SERVERS;
   const me = state.people.find((x) => x.person === person);
   const agent = useNotesAgent(person, name, servers, me ? { name, email: me.email, password: me.password } : undefined);
+  // Waiting for an admin's approval isn't a refusal: the guide says what to do.
+  const awaitingApproval = servers.some((s) => agent.chosen.includes(s.id) && serverStatus(agent.run, s.id) === "pending");
   const [text, setText] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   const ready = agent.connection === "ready";
@@ -554,6 +598,8 @@ export function Chat({ state }: { state: PlaygroundState }) {
                   connected as {name} ·{" "}
                   {servers.filter((s) => serverStatus(agent.run, s.id) === "ready").map((s) => s.name).join(", ")}
                 </span>
+              ) : agent.connection === "blocked" && awaitingApproval ? (
+                <span className="text-amber-700 dark:text-amber-400">waiting for an admin's approval</span>
               ) : agent.connection === "blocked" ? (
                 <span className="text-destructive">AuthSec refused the agent</span>
               ) : (
@@ -605,8 +651,8 @@ export function Chat({ state }: { state: PlaygroundState }) {
               </span>
               <div className="pt-1 text-sm">
                 <p>
-                  Hi {name}. I'm the Playground Assistant, an AI agent. I work with your MCP servers (
-                  {servers.map((s) => s.name).join(", ") || "none yet"}) as far as AuthSec allows.
+                  Hi {name}. I'm the Playground Assistant, an AI agent. I work with the MCP servers you let me use, as far as AuthSec
+                  allows.
                 </p>
                 <p className="mt-1 text-muted-foreground">
                   Your role on each server decides what I may do there. Watch the panel on the right to see what AuthSec lets through.
@@ -627,7 +673,7 @@ export function Chat({ state }: { state: PlaygroundState }) {
             />
           )}
           {agent.run && <ApprovalGuide servers={servers} agent={agent} />}
-          {agent.connection === "blocked" && (
+          {agent.connection === "blocked" && !awaitingApproval && (
             <div className="mx-auto max-w-md rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <p className="font-medium text-destructive">AuthSec won't give the agent a token for any server.</p>
               <p className="mt-1 text-muted-foreground">
@@ -674,7 +720,9 @@ export function Chat({ state }: { state: PlaygroundState }) {
                 ready
                   ? `Message the assistant as ${name}…`
                   : agent.connection === "blocked"
-                    ? "AuthSec is refusing the agent: see the panel"
+                    ? awaitingApproval
+                      ? "Waiting for an admin to approve the agent"
+                      : "AuthSec is refusing the agent: see the panel"
                     : `Connect ${name}'s apps to start`
               }
               className="max-h-40 min-h-[42px] resize-none"

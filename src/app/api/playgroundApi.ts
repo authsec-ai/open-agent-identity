@@ -127,7 +127,7 @@ export interface RunStep {
   };
 }
 
-export type ServerStepKey = "register" | "id_jag" | "token" | "discover" | "revoke";
+export type ServerStepKey = "register" | "id_jag" | "token" | "discover" | "revoke" | "forget";
 
 /** A tool an MCP server listed. `fn` is the name the AI model knows it by. */
 export interface RunTool {
