@@ -8,6 +8,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { withUnauthorizedHandler } from "../../auth/unauthorized";
 import { withLoginTicket } from "../../auth/loginTicket";
 import config from "../../config";
+import { applyDefaultHeaders } from "./baseApi";
 
 export interface OIDCTokenExchangeRequest {
   login_challenge: string;
@@ -290,16 +291,9 @@ export const oidcApi = createApi({
     baseUrl: config.VITE_API_URL || "http://localhost:7468",
     timeout: 30000,
     credentials: "include",
-    prepareHeaders: (headers) => {
-      const session = getSessionData();
-      if (session?.token) {
-        headers.set("Authorization", `Bearer ${session.token}`);
-      }
-      if (!headers.has("Content-Type")) {
-        headers.set("Content-Type", "application/json");
-      }
-      return headers;
-    },
+    // Keeps a request's own Authorization: completeLocalLogin sends the token of
+    // the person who just signed in, which must not become the admin's session.
+    prepareHeaders: (headers) => applyDefaultHeaders(headers, getSessionData()?.token),
   }))),
   tagTypes: ["OIDC", "Token"],
   endpoints: (builder) => ({

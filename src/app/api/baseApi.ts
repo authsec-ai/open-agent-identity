@@ -41,17 +41,25 @@ const baseQuery = fetchBaseQuery({
   baseUrl: config.VITE_API_URL || "http://localhost:7468",
   timeout: 30000, // 30 second timeout
   credentials: "include", // Include cookies in requests
-  prepareHeaders: (headers) => {
-    const session = getSessionData();
-    if (session?.token) {
-      headers.set("Authorization", `Bearer ${session.token}`);
-    }
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    return headers;
-  },
+  prepareHeaders: (headers) => applyDefaultHeaders(headers, getSessionData()?.token),
 });
+
+/**
+ * The console session's bearer token goes on every request that didn't bring
+ * its own. A request that sets Authorization itself keeps it: the hosted
+ * sign-in page completes a login with the token of the person who just signed
+ * in, and overwriting that with the console admin's session (same origin, same
+ * storage) would sign the admin in instead.
+ */
+export function applyDefaultHeaders(headers: Headers, sessionToken?: string | null): Headers {
+  if (sessionToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${sessionToken}`);
+  }
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return headers;
+}
 
 // Helper function to inject session data when needed
 // Older endpoints still expect these in the body. They are filled from the

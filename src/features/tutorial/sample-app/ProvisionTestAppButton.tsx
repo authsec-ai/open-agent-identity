@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, FlaskConical, RotateCcw, Trash2 } from "lucide-react";
 import { useAppDispatch } from "@/app/hooks";
+import { useGetPlaygroundQuery } from "@/app/api/playgroundApi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -46,7 +47,17 @@ export function ProvisionTestAppButton({ placement = "page" }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   useSyncExternalStore(subscribeDemo, demoVersion);
 
+  // A server with the Playground switched on gives every workspace a real one; the sandbox is the fallback when it 404s.
+  const playground = useGetPlaygroundQuery(undefined, { skip: tutorial });
   const exists = tutorial && hasSampleApp(getDemoDb());
+
+  if (!tutorial && playground.data) {
+    return (
+      <Button variant="outline" className={ctaClass} onClick={() => navigate("/playground")}>
+        <FlaskConical className="icon-sm" /> Playground
+      </Button>
+    );
+  }
 
   const provision = () => {
     if (!tutorial) {
