@@ -5,10 +5,11 @@
  * that walks the ID-JAG flow for real. Nothing here shows in Applications,
  * Users, counts or logs, and Reset puts it back how it started.
  */
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "react-hot-toast";
-import { RotateCcw } from "lucide-react";
+import { ChevronDown, CircleHelp, RotateCcw } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 
 import {
   useApprovePlaygroundAgentMutation,
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +39,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { Chat } from "./chat/NotesChatPage";
+import { clearSavedChats, PLAYGROUND_RESET_EVENT } from "./chat/useNotesAgent";
+import { resolveWorkspaceId } from "@/utils/workspace";
 import { AgentRunPanel } from "./AgentRunPanel";
+import { introSeen, markIntroSeen } from "./introSeen";
+import { PlaygroundIntro } from "./PlaygroundIntro";
+import { StoryPlayer } from "./StoryPlayer";
+import { STORIES } from "./storyEngine";
 import { connectSnippets } from "./connectSnippets";
 
 function errorText(err: unknown): string {
@@ -310,49 +319,53 @@ function ConnectSection({ state }: { state: PlaygroundState }) {
 function ActivitySection() {
   const { data } = useGetPlaygroundActivityQuery(undefined, { pollingInterval: 5000 });
   const calls = data?.calls ?? [];
+  return (
+    <Section title="What happened" hint="Every call to the Notes server, from any agent, allowed or refused, and why.">
+      {calls.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No calls yet.</p>
+      ) : (
+        <ul className="max-h-96 divide-y overflow-auto rounded-md border">
+          {calls.map((c) => (
+            <li key={c.id} className="p-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={c.allowed ? "default" : "destructive"}>{c.allowed ? "Allowed" : `Refused ${c.http_status}`}</Badge>
+                <span className="font-mono">{c.tool || c.method}</span>
+                <span className="text-muted-foreground">
+                  {c.client_name || "unknown agent"}
+                  {c.person ? ` for ${c.person}` : ""}
+                </span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {formatDistanceToNow(new Date(c.at), { addSuffix: true })}
+                </span>
+              </div>
+              {c.reason && <p className="mt-0.5 text-xs text-muted-foreground">{c.reason}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function NotesSection() {
+  const { data } = useGetPlaygroundActivityQuery(undefined, { pollingInterval: 5000 });
   const notes = data?.notes ?? [];
   return (
-    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-      <Section title="What happened" hint="Every call to the Notes server, allowed or refused, and why.">
-        {calls.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No calls yet.</p>
-        ) : (
-          <ul className="max-h-96 divide-y overflow-auto rounded-md border">
-            {calls.map((c) => (
-              <li key={c.id} className="p-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={c.allowed ? "default" : "destructive"}>{c.allowed ? "Allowed" : `Refused ${c.http_status}`}</Badge>
-                  <span className="font-mono">{c.tool || c.method}</span>
-                  <span className="text-muted-foreground">
-                    {c.client_name || "unknown agent"}
-                    {c.person ? ` for ${c.person}` : ""}
-                  </span>
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {formatDistanceToNow(new Date(c.at), { addSuffix: true })}
-                  </span>
-                </div>
-                {c.reason && <p className="mt-0.5 text-xs text-muted-foreground">{c.reason}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-      <Section title="Notes on the server" hint="What the tools read and write.">
-        {notes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No notes.</p>
-        ) : (
-          <ul className="max-h-96 space-y-2 overflow-auto">
-            {notes.map((n) => (
-              <li key={n.id} className="rounded-md border p-2 text-sm">
-                <p className="font-medium">{n.title}</p>
-                {n.body && <p className="text-xs text-muted-foreground">{n.body}</p>}
-                <p className="mt-0.5 text-xs text-muted-foreground">by {n.created_by || "AuthSec"}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-    </div>
+    <Section title="Notes on the server" hint="What the tools read and write. Reset puts back the first two.">
+      {notes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No notes.</p>
+      ) : (
+        <ul className="grid max-h-96 gap-2 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
+          {notes.map((n) => (
+            <li key={n.id} className="rounded-md border p-2 text-sm">
+              <p className="font-medium">{n.title}</p>
+              {n.body && <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{n.body}</p>}
+              <p className="mt-0.5 text-xs text-muted-foreground">by {n.created_by || "AuthSec"}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }
 
@@ -370,7 +383,8 @@ function ResetButton() {
             <DialogTitle>Reset the Playground?</DialogTitle>
             <DialogDescription>
               Everything goes back to how it started: new passwords for Sam and Alex, the first two notes, default roles
-              and rules. Connected agents are removed. Your real apps aren't touched.
+              and rules, and a new sample agent. The chat starts over. The sample MCP server stays in Applications, but
+              the new agent has to be approved there again. Your other apps aren't touched.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -383,6 +397,8 @@ function ResetButton() {
                 try {
                   await reset().unwrap();
                   sessionStorage.removeItem("authsec.playground.run");
+                  clearSavedChats();
+                  window.dispatchEvent(new Event(PLAYGROUND_RESET_EVENT));
                   toast.success("Playground reset.");
                   setOpen(false);
                 } catch (err) {
@@ -399,15 +415,56 @@ function ResetButton() {
   );
 }
 
+const TABS = ["chat", "tour", "settings", "connect"] as const;
+type Tab = (typeof TABS)[number];
+
 export default function PlaygroundPage() {
   const { data: state, isLoading, error } = useGetPlaygroundQuery();
   const status = (error as { status?: number } | undefined)?.status;
+  const workspaceId = resolveWorkspaceId() ?? "default";
+  const [showIntro, setShowIntro] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+  const [pendingStory, setPendingStory] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.includes(params.get("tab") as Tab) ? (params.get("tab") as Tab) : "chat";
+  const setTab = (t: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (t === "chat") next.delete("tab");
+        else next.set("tab", t);
+        return next;
+      },
+      { replace: true },
+    );
+
+  // First visit: the intro opens by itself once the Playground is ready.
+  useEffect(() => {
+    if (state && !introSeen(workspaceId)) setShowIntro(true);
+  }, [state, workspaceId]);
+
+  const clearPending = useCallback(() => setPendingStory(null), []);
+
+  const closeIntro = () => {
+    markIntroSeen(workspaceId);
+    setShowIntro(false);
+  };
 
   return (
     <ConsolePage
       title="Playground"
-      description="A safe sandbox with a real Notes MCP server, two test people and an agent. Nothing here touches your real apps."
-      actions={state ? <ResetButton /> : undefined}
+      description="A safe sandbox with a real Notes MCP server, two test people and an AI agent. Nothing here touches your real apps."
+      actions={
+        state ? (
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowIntro(true)}>
+              <CircleHelp className="size-4" />
+              How this works
+            </Button>
+            <ResetButton />
+          </div>
+        ) : undefined
+      }
     >
       {isLoading && <p className="text-sm text-muted-foreground">Setting up your Playground…</p>}
       {error && (
@@ -421,11 +478,65 @@ export default function PlaygroundPage() {
       )}
       {state && (
         <div className="space-y-4">
-          <CastSection state={state} />
-          <AgentRunPanel state={state} />
-          <LeversSection state={state} />
-          <ConnectSection state={state} />
-          <ActivitySection />
+          {showIntro && (
+            <PlaygroundIntro
+              onClose={closeIntro}
+              onPlay={() => {
+                closeIntro();
+                setPendingStory(STORIES[0].key);
+                setTab("tour");
+              }}
+              onChat={() => {
+                closeIntro();
+                setTab("chat");
+              }}
+            />
+          )}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList>
+              <TabsTrigger value="chat">Chat</TabsTrigger>
+              <TabsTrigger value="tour">Guided tour</TabsTrigger>
+              <TabsTrigger value="settings">Settings</TabsTrigger>
+              <TabsTrigger value="connect">Connect your agent</TabsTrigger>
+            </TabsList>
+            {/* Kept mounted so a reply that is still streaming isn't cut off
+                when you look at another tab. */}
+            <TabsContent value="chat" forceMount className="mt-4 data-[state=inactive]:hidden">
+              <Chat state={state} />
+            </TabsContent>
+            <TabsContent value="tour" className="mt-4 space-y-4">
+              <StoryPlayer state={state} autoPlay={pendingStory} onAutoPlayed={clearPending} />
+              <section className="rounded-lg border bg-card">
+                <button
+                  type="button"
+                  onClick={() => setShowSteps((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 p-4 text-left"
+                >
+                  <span>
+                    <span className="block text-base font-semibold">Step by step</span>
+                    <span className="block text-sm text-muted-foreground">
+                      Prefer to drive? Sign in yourself and press each step's button, then call the tools you choose.
+                    </span>
+                  </span>
+                  <ChevronDown className={cn("size-4 shrink-0 transition-transform", showSteps && "rotate-180")} />
+                </button>
+                {showSteps && (
+                  <div className="border-t p-1">
+                    <AgentRunPanel state={state} />
+                  </div>
+                )}
+              </section>
+            </TabsContent>
+            <TabsContent value="settings" className="mt-4 space-y-4">
+              <CastSection state={state} />
+              <LeversSection state={state} />
+              <NotesSection />
+            </TabsContent>
+            <TabsContent value="connect" className="mt-4 space-y-4">
+              <ConnectSection state={state} />
+              <ActivitySection />
+            </TabsContent>
+          </Tabs>
         </div>
       )}
     </ConsolePage>

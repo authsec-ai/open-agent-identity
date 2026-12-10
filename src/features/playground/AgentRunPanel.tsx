@@ -156,7 +156,7 @@ export function AgentRunPanel({ state }: { state: PlaygroundState }) {
 
   const begin = async () => {
     try {
-      const res = await startRun(person).unwrap();
+      const res = await startRun({ person }).unwrap();
       sessionStorage.setItem(RUN_KEY, res.run.id);
       setRunId(res.run.id);
       setCalls([]);

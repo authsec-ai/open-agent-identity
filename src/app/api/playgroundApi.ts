@@ -50,7 +50,22 @@ export interface PlaygroundNote {
   created_at: string;
 }
 
+/** One message of the AI agent's conversation (OpenAI chat format). */
+export interface AIToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+export interface AIMessage {
+  role: "user" | "assistant" | "tool";
+  content: string;
+  tool_calls?: AIToolCall[];
+  tool_call_id?: string;
+}
+
 export interface PlaygroundState {
+  /** The AI agent: enabled when the server has a model key. */
+  ai?: { enabled: boolean; model?: string };
   notes_server: { id: string; name: string; url: string; metadata_url: string };
   assistant: { id: string; name: string; url: string };
   agent: { client_id: string; name: string; allowed: boolean };
@@ -94,6 +109,58 @@ export interface RunStep {
   scope?: string;
   asked_scope?: string;
   dropped_scopes?: string[];
+  /** "automatic" when AuthSec played the person's part of the sign-in. */
+  how?: string;
+  /** register: the agent's registration with the server. */
+  approval?: string;
+  /** token: the access request AuthSec filed when the agent wasn't approved. */
+  access_request_id?: string;
+  /** discover: the tools the server listed. */
+  tools?: string[];
+  /** sign_in: what the person allowed on AuthSec's consent screen. */
+  consent?: {
+    /** now: decided on this sign-in; earlier: an earlier decision still runs; once: this sign-in only. */
+    choice: "now" | "earlier" | "once";
+    scopes?: string[];
+    until?: string;
+    time_limited?: boolean;
+  };
+}
+
+export type ServerStepKey = "register" | "id_jag" | "token" | "discover" | "revoke";
+
+/** A tool an MCP server listed. `fn` is the name the AI model knows it by. */
+export interface RunTool {
+  fn: string;
+  name: string;
+  title?: string;
+  description?: string;
+}
+
+/** A run's progress with one MCP server. */
+export interface RunServer {
+  name: string;
+  steps: Partial<Record<ServerStepKey, RunStep>>;
+  has_token: boolean;
+  tools: RunTool[];
+}
+
+/** An MCP server the agent can use: Notes, or one from Applications. */
+export interface PlaygroundServer {
+  id: string;
+  name: string;
+  built_in: boolean;
+  /** The Playground's sample MCP server: a real app, in Applications. */
+  sample: boolean;
+  mcp_url: string;
+  resource_uri: string;
+  scopes: string[];
+  roles: { id: string; name: string; scopes: string[] }[];
+  /** Role id per person, or "none". */
+  people: Record<PlaygroundPersonKey, string>;
+  agent_allowed: boolean;
+  approval: "approved" | "pending_approval" | "revoked" | "none";
+  ready: boolean;
 }
 
 export interface PlaygroundRun {
@@ -103,10 +170,14 @@ export interface PlaygroundRun {
   has_token: boolean;
   expires_at: string;
   created_at: string;
+  /** Progress with each MCP server, by server id. */
+  servers?: Record<string, RunServer>;
 }
 
 export interface PlaygroundToolCall {
   tool: string;
+  /** Which MCP server answered. */
+  server?: string;
   request: unknown;
   http_status: number;
   www_authenticate?: string;
@@ -152,8 +223,17 @@ const playgroundApi = baseApi.injectEndpoints({
       query: () => ({ url: "/authsec/playground/activity" }),
       providesTags: ["Playground"],
     }),
-    startPlaygroundRun: builder.mutation<{ run: PlaygroundRun; authorize_url: string }, PlaygroundPersonKey>({
-      query: (person) => ({ url: "/authsec/playground/runs", method: "POST", body: { person } }),
+    /**
+     * Opens a run. With auto, AuthSec signs the test person in itself (the
+     * real login and consent pages, no typing) and the run comes back signed
+     * in; otherwise open authorize_url for the person to sign in.
+     */
+    startPlaygroundRun: builder.mutation<
+      { run: PlaygroundRun; authorize_url: string },
+      { person: PlaygroundPersonKey; auto?: boolean }
+    >({
+      query: ({ person, auto }) => ({ url: "/authsec/playground/runs", method: "POST", body: { person, auto: !!auto } }),
+      invalidatesTags: ["Playground"],
     }),
     getPlaygroundRun: builder.query<{ run: PlaygroundRun }, string>({
       query: (id) => ({ url: `/authsec/playground/runs/${id}` }),
@@ -162,6 +242,41 @@ const playgroundApi = baseApi.injectEndpoints({
     playgroundRunStep: builder.mutation<{ run: PlaygroundRun }, { id: string; step: "id-jag" | "token" | "revoke" }>({
       query: ({ id, step }) => ({ url: `/authsec/playground/runs/${id}/${step}`, method: "POST" }),
       invalidatesTags: (_r, _e, { id }) => [{ type: "PlaygroundRun", id }, "Playground"],
+    }),
+    getPlaygroundServers: builder.query<{ servers: PlaygroundServer[] }, void>({
+      query: () => ({ url: "/authsec/playground/servers" }),
+      providesTags: ["Playground"],
+    }),
+    setPlaygroundServerRole: builder.mutation<unknown, { server: string; person: PlaygroundPersonKey; roleId: string }>({
+      query: ({ server, person, roleId }) => ({
+        url: `/authsec/playground/servers/${server}/people/${person}/role`,
+        method: "PUT",
+        body: { role_id: roleId },
+      }),
+      invalidatesTags: ["Playground"],
+    }),
+    setPlaygroundServerAgentAccess: builder.mutation<unknown, { server: string; allowed: boolean }>({
+      query: ({ server, allowed }) => ({ url: `/authsec/playground/servers/${server}/agent-access`, method: "PUT", body: { allowed } }),
+      invalidatesTags: ["Playground"],
+    }),
+    playgroundServerStep: builder.mutation<{ run: PlaygroundRun }, { id: string; server: string; step: ServerStepKey }>({
+      query: ({ id, server, step }) => ({ url: `/authsec/playground/runs/${id}/servers/${server}/steps/${step}`, method: "POST" }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: "PlaygroundRun", id }, "Playground"],
+    }),
+    callPlaygroundServerTool: builder.mutation<
+      { call: PlaygroundToolCall },
+      { id: string; server: string; tool: string; arguments?: Record<string, unknown> }
+    >({
+      query: ({ id, server, tool, arguments: args }) => ({
+        url: `/authsec/playground/runs/${id}/servers/${server}/call`,
+        method: "POST",
+        body: { tool, arguments: args ?? {} },
+      }),
+      invalidatesTags: ["Playground"],
+    }),
+    /** The AI agent's next message. The model key stays on the server. */
+    playgroundThink: builder.mutation<{ message: AIMessage; model: string }, { id: string; messages: AIMessage[] }>({
+      query: ({ id, messages }) => ({ url: `/authsec/playground/runs/${id}/think`, method: "POST", body: { messages } }),
     }),
     callPlaygroundTool: builder.mutation<
       { call: PlaygroundToolCall },
@@ -188,6 +303,13 @@ export const {
   useGetPlaygroundActivityQuery,
   useStartPlaygroundRunMutation,
   useGetPlaygroundRunQuery,
+  useLazyGetPlaygroundRunQuery,
   usePlaygroundRunStepMutation,
   useCallPlaygroundToolMutation,
+  usePlaygroundThinkMutation,
+  useGetPlaygroundServersQuery,
+  useSetPlaygroundServerRoleMutation,
+  useSetPlaygroundServerAgentAccessMutation,
+  usePlaygroundServerStepMutation,
+  useCallPlaygroundServerToolMutation,
 } = playgroundApi;
