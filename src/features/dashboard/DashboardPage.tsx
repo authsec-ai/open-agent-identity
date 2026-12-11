@@ -33,6 +33,7 @@ import { useListApplicationRolesQuery } from "@/app/api/accessApi";
 import { resolveWorkspaceId } from "@/utils/workspace";
 import { cn } from "@/lib/utils";
 import { ConsolePage } from "@/components/console/ConsolePage";
+import { PlaygroundWelcome } from "@/features/playground/PlaygroundWelcome";
 import { MetricStrip } from "@/components/console/MetricStrip";
 
 /* ─────────────────────────────── tile primitives ─────────────────────────── */
@@ -212,6 +213,7 @@ export function DashboardPage() {
       title="Dashboard"
       description="Real counts across the workspace. Click any tile to jump to the section."
     >
+      <PlaygroundWelcome />
       {/* Row 1 — metric strip */}
       <MetricStrip
         aria-label="Hero metrics"

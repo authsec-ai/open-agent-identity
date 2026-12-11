@@ -57,6 +57,8 @@ const ApplicationTestPage = React.lazy(() => import("./features/applications/App
 const ApplicationLaunchPage = React.lazy(() => import("./features/applications/ApplicationLaunchPage"));
 const ApplicationActivityPage = React.lazy(() => import("./features/applications/ApplicationActivityPage"));
 const AgentsPage = React.lazy(() => import("./features/agents/AgentsPage"));
+const PlaygroundPage = React.lazy(() => import("./features/playground/PlaygroundPage"));
+const NotesChatPage = React.lazy(() => import("./features/playground/chat/NotesChatPage"));
 const ServiceAccountsPage = React.lazy(() => import("./features/service-accounts/ServiceAccountsPage"));
 const AdminVoiceAgentPage = React.lazy(() => import("./features/voice-auth/AdminVoiceAgentPage").then((m) => ({ default: m.AdminVoiceAgentPage })));
 const LogsConfigurationPage = React.lazy(() => import("./features/logging/LogsConfigurationPage").then((m) => ({ default: m.LogsConfigurationPage })));
@@ -484,6 +486,27 @@ function AppContent() {
                       <ProtectedRoute requireProject>
                         <AppLayout>
                           <AgentsPage />
+                        </AppLayout>
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  <Route
+                    path="/playground"
+                    element={
+                      <ProtectedRoute requireProject>
+                        <AppLayout>
+                          <PlaygroundPage />
+                        </AppLayout>
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/playground/chat"
+                    element={
+                      <ProtectedRoute requireProject>
+                        <AppLayout>
+                          <NotesChatPage />
                         </AppLayout>
                       </ProtectedRoute>
                     }

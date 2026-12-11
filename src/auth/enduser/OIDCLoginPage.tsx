@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { usePlaygroundSignIn } from "@/features/playground/signInBridge";
 import { useDispatch, useSelector } from "react-redux";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -105,6 +106,9 @@ const OIDCLoginPageInner: React.FC = () => {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  // The Playground chat's test sign-in, when it opened this pop-up.
+  const playgroundSignIn = usePlaygroundSignIn();
+  const [fillAndContinue, setFillAndContinue] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [userExists, setUserExists] = useState<boolean | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -625,6 +629,23 @@ const OIDCLoginPageInner: React.FC = () => {
     }
   };
 
+  // A Playground demo sign-in fills itself in: the email, then on to the
+  // password step with the password filled. The person presses Sign in.
+  useEffect(() => {
+    if (!playgroundSignIn || !workspaceId) return;
+    setShowCustomLogin(true);
+    setEmail(playgroundSignIn.email);
+    setPassword(playgroundSignIn.password);
+    setFillAndContinue(true);
+  }, [playgroundSignIn, workspaceId]);
+
+  useEffect(() => {
+    if (!fillAndContinue || !playgroundSignIn || email !== playgroundSignIn.email) return;
+    setFillAndContinue(false);
+    if (!emailSubmitted) void handleEmailSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per fill
+  }, [fillAndContinue, email]);
+
   const handlePasswordSubmit = async () => {
     if (loginPageData?.local_login_enabled === false) {
       setError("Email/password sign-in is not enabled for this OAuth flow.");
@@ -1112,6 +1133,13 @@ const OIDCLoginPageInner: React.FC = () => {
     >
       <AuthActionPanel className="space-y-6">
         <AuthStepHeader title={loginHeaderTitle} subtitle={loginHeaderSubtitle} />
+        {playgroundSignIn && !showForgotPassword && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100">
+            <span>
+              Playground demo: <span className="font-semibold">{playgroundSignIn.name}</span>'s test sign-in is filled in for you.
+            </span>
+          </div>
+        )}
         {error && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
             {error}
