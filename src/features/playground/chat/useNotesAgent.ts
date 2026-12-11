@@ -115,6 +115,26 @@ function trimForModel(messages: AIMessage[]): AIMessage[] {
   return m;
 }
 
+/**
+ * Gives every tool call of the model's last request a result. A run stopped
+ * (or failed) part-way through leaves some unanswered, and the model's API
+ * refuses a conversation like that.
+ */
+export function answerUnansweredCalls(messages: AIMessage[]): AIMessage[] {
+  let at = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "assistant" && messages[i].tool_calls?.length) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) return messages;
+  const answered = new Set(messages.slice(at + 1).flatMap((m) => (m.role === "tool" && m.tool_call_id ? [m.tool_call_id] : [])));
+  const missing = (messages[at].tool_calls ?? []).filter((c) => !answered.has(c.id));
+  if (missing.length === 0) return messages;
+  return [...messages, ...missing.map((c): AIMessage => ({ role: "tool", tool_call_id: c.id, content: "Not run: the user stopped the assistant before this call." }))];
+}
+
 function scopesOf(step?: RunStep): string {
   const s = (step?.scope ?? "").split(" ").filter((x) => x && !["openid", "profile"].includes(x));
   return s.length ? s.join(", ") : "nothing";
@@ -186,6 +206,12 @@ export function useNotesAgent(
   const runRef = useRef<PlaygroundRun | null>(null);
   const abort = useRef<AbortController | null>(null);
   const loaded = useRef<string | null>(null);
+  // Bumped when the person changes, on Reset and on Disconnect: a sign-in
+  // still running for the old one stops instead of landing in this chat.
+  const signInGen = useRef(0);
+  // Bumped whenever the conversation is replaced (person, Reset, New chat):
+  // an answer still arriving for the old one is dropped.
+  const chatGen = useRef(0);
 
   const setRunBoth = (r: PlaygroundRun | null) => {
     runRef.current = r;
@@ -205,6 +231,9 @@ export function useNotesAgent(
   // Load this person's conversation (kept for the browser session).
   useEffect(() => {
     abort.current?.abort();
+    signInGen.current++;
+    chatGen.current++;
+    let cancelled = false;
     const saved = load(person);
     loaded.current = null;
     setItems(saved.items.map((x) => (x.kind === "assistant" ? { ...x, streaming: false } : x)));
@@ -222,6 +251,7 @@ export function useNotesAgent(
     void (async () => {
       try {
         const r = (await getRun(saved.runId!, false).unwrap()).run;
+        if (cancelled) return;
         const live = new Date(r.expires_at).getTime() > Date.now() && r.steps.sign_in?.status === "done";
         if (live) {
           setRunBoth(r);
@@ -230,15 +260,20 @@ export function useNotesAgent(
       } catch {
         /* expired or gone: connect again */
       } finally {
-        loaded.current = person;
+        if (!cancelled) loaded.current = person;
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [person, getRun]);
 
   // Reset: the people, tokens and runs are new, so the chat starts over.
   useEffect(() => {
     const onReset = () => {
       abort.current?.abort();
+      signInGen.current++;
+      chatGen.current++;
       messages.current = [];
       setItems([]);
       setEvents([]);
@@ -399,6 +434,8 @@ export function useNotesAgent(
   /** Connects the agent: one sign-in, then each server. */
   const connect = useCallback(
     async (auto: boolean) => {
+      const gen = ++signInGen.current;
+      const stale = () => signInGen.current !== gen;
       setConnection("connecting");
       // Open the window now, from the click, so the browser allows it.
       const win = auto ? null : window.open("about:blank", "authsec-playground-signin", "popup,width=520,height=720");
@@ -412,6 +449,7 @@ export function useNotesAgent(
           tone: "info",
         });
         const started = await startRun({ person, auto }).unwrap();
+        if (stale()) return;
         let r = started.run;
         if (!auto) {
           if (win) win.location.href = started.authorize_url;
@@ -420,8 +458,10 @@ export function useNotesAgent(
           const until = Date.now() + 5 * 60_000;
           while (!r.steps.sign_in && Date.now() < until) {
             await new Promise((res) => setTimeout(res, 1500));
+            if (stale()) return;
             r = (await getRun(r.id, false).unwrap()).run;
           }
+          if (stale()) return;
           setSignInUrl(null);
           setConnection("connecting");
         }
@@ -472,6 +512,7 @@ export function useNotesAgent(
         await connectAll(r.id, (sv) => chosenRef.current.includes(sv.id));
       } catch (err) {
         win?.close();
+        if (stale()) return;
         setSignInUrl(null);
         addEvent({ title: "Couldn't connect", say: errorText(err), tone: "blocked" });
         setConnection("none");
@@ -573,6 +614,8 @@ export function useNotesAgent(
       setBusy(true);
       const ctrl = new AbortController();
       abort.current = ctrl;
+      const chat = chatGen.current;
+      const replaced = () => chatGen.current !== chat;
       addItem({ id: nid(), kind: "user", text: prompt });
       messages.current = [...messages.current, { role: "user", content: prompt }];
       try {
@@ -610,6 +653,7 @@ export function useNotesAgent(
             const toolItem = nid();
             addItem({ id: toolItem, kind: "tool", tool: c.function.name, args, status: "running" });
             const result = await runTool(toolItem, c.function.name, args);
+            if (replaced()) return;
             messages.current = [...messages.current, { role: "tool", tool_call_id: c.id, content: result }];
           }
         }
@@ -628,9 +672,9 @@ export function useNotesAgent(
             addItem({ id: nid(), kind: "notice", tone: "error", text: errorText(err) });
           }
         }
-        // Keep the conversation valid: a tool call must be followed by its results.
-        const last = messages.current[messages.current.length - 1];
-        if (last?.role === "assistant" && last.tool_calls?.length) messages.current = messages.current.slice(0, -1);
+        // Keep the conversation valid: every tool call needs a result, or
+        // the model's API refuses every later message.
+        if (!replaced()) messages.current = answerUnansweredCalls(messages.current);
       } finally {
         setBusy(false);
         abort.current = null;
@@ -643,6 +687,7 @@ export function useNotesAgent(
 
   const newChat = useCallback(() => {
     abort.current?.abort();
+    chatGen.current++;
     messages.current = [];
     setItems([]);
   }, []);
@@ -666,6 +711,7 @@ export function useNotesAgent(
 
   const disconnect = useCallback(() => {
     abort.current?.abort();
+    signInGen.current++;
     setRunBoth(null);
     setConnection("none");
     addEvent({ title: "Disconnected", say: "The assistant forgot its tokens. Connect again to carry on.", tone: "info" });

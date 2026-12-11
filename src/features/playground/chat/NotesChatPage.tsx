@@ -612,7 +612,9 @@ export function Chat({ state }: { state: PlaygroundState }) {
               <button
                 key={x.person}
                 type="button"
-                disabled={agent.busy}
+                // Not while the servers connect; a sign-in still in its
+                // window is cancelled by switching.
+                disabled={agent.busy || agent.connection === "connecting"}
                 onClick={() => setPerson(x.person)}
                 className={cn(
                   "flex items-center gap-1 rounded px-2 py-1 text-xs",
