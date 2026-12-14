@@ -4,6 +4,7 @@ import { PageLoadingSkeleton } from "./PageLoadingSkeleton";
 import { AppSidebar } from "./AppSidebar";
 import { AppHeader } from "./AppHeader";
 import { TutorialBanner } from "@/features/tutorial/TutorialBanner";
+import { WalkthroughCoach } from "@/features/tutorial/walkthroughs/WalkthroughCoach";
 import { AppRightSidebar } from "./AppRightSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ResponsiveSidebarController } from "./ResponsiveSidebarController";
@@ -89,6 +90,8 @@ export function AppLayout({ children }: AppLayoutProps) {
               isRightSidebarOpen={isRightSidebarOpen}
             />
             <TutorialBanner />
+            {/* The guided tour: demo tours in Tutorial mode, the real test app's tour outside it. */}
+            <WalkthroughCoach />
             <div className="flex-1 overflow-hidden">
               <div
                 className="h-full w-full overflow-y-auto scrollbar-hide"

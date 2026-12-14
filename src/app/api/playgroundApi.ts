@@ -230,9 +230,14 @@ const playgroundApi = baseApi.injectEndpoints({
      */
     startPlaygroundRun: builder.mutation<
       { run: PlaygroundRun; authorize_url: string },
-      { person: PlaygroundPersonKey; auto?: boolean }
+      /** askConsent: forget the person's earlier consent first, so AuthSec shows the consent screen again. */
+      { person: PlaygroundPersonKey; auto?: boolean; askConsent?: boolean }
     >({
-      query: ({ person, auto }) => ({ url: "/authsec/playground/runs", method: "POST", body: { person, auto: !!auto } }),
+      query: ({ person, auto, askConsent }) => ({
+        url: "/authsec/playground/runs",
+        method: "POST",
+        body: { person, auto: !!auto, ...(askConsent ? { ask_consent: true } : {}) },
+      }),
       invalidatesTags: ["Playground"],
     }),
     getPlaygroundRun: builder.query<{ run: PlaygroundRun }, string>({
@@ -291,6 +296,9 @@ const playgroundApi = baseApi.injectEndpoints({
     }),
   }),
 });
+
+/** For code outside components (the test app's live run) that dispatches these directly. */
+export const playgroundEndpoints = playgroundApi.endpoints;
 
 export const {
   useGetPlaygroundQuery,

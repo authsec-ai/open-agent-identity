@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { AppDispatch } from "@/app/store";
 import type { DemoDb } from "../demo/db";
 
 export interface WalkTask {
@@ -6,8 +7,12 @@ export interface WalkTask {
   hint: string;
   /** True once the demo data shows the task was done. */
   done: (db: DemoDb) => boolean;
-  /** Performs the task on the demo data, for presenters or when someone is stuck. */
-  doItForMe?: (db: DemoDb) => void;
+  /**
+   * Performs the task on the demo data, for presenters or when someone is
+   * stuck. A task that calls a real backend (the test app's live run) gets the
+   * store's dispatch and may finish later; `done` is checked again as the data changes.
+   */
+  doItForMe?: (db: DemoDb, dispatch: AppDispatch) => void;
   /** Shown once the task is done: what changed and why it matters. */
   outcome: string;
 }
@@ -16,11 +21,16 @@ export interface WalkStep {
   id: string;
   title: string;
   body: string;
-  /** The page this step happens on; the walkthrough opens it when the step starts. */
-  route?: string;
+  /**
+   * The page this step happens on; the walkthrough opens it when the step
+   * starts. A function when the page depends on live data (the real test app's id).
+   */
+  route?: string | (() => string | undefined);
   /** The element to highlight, found again on every frame because pages re-render. */
   target?: () => Element | null;
   task?: WalkTask;
+  /** A live line under the body (a real run's progress or error), checked on every render. */
+  note?: () => { text: string; tone: "info" | "error" } | null;
 }
 
 export interface Walkthrough {
@@ -32,6 +42,12 @@ export interface Walkthrough {
   steps: WalkStep[];
   /** Puts the demo data in the state the walkthrough starts from; runs on every start and restart. */
   prepare?: (db: DemoDb) => void;
+  /**
+   * Runs on the real workspace, outside Tutorial mode (the Playground's test
+   * app). Its tasks read live state, not the demo data, and it isn't listed
+   * among the demo walkthroughs.
+   */
+  real?: boolean;
   /** The closing message: the business value of what the person just saw. */
   value: string;
 }
@@ -65,6 +81,9 @@ export function useWalkState(): WalkState {
   );
 }
 
+/** The current state, for code outside React. */
+export const walkSnapshot = (): WalkState => state;
+
 export const walk = {
   start(id: string) {
     set({ activeId: id, step: 0, paused: false, finished: false, routedFor: null });
@@ -94,6 +113,8 @@ export const walk = {
     for (const l of listeners) l();
   },
 };
+
+export const routeOf = (step: WalkStep): string | undefined => (typeof step.route === "function" ? step.route() : step.route);
 
 // ── Target helpers ──────────────────────────────────────────────────────
 export const css = (selector: string) => () => document.querySelector(selector);

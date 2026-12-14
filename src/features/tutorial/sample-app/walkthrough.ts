@@ -2,6 +2,7 @@ import { blockTitled, css, withText, type Walkthrough } from "../walkthroughs/mo
 import { provisionSampleApp } from "./provision";
 import { SAMPLE_AGENT, SAMPLE_APP, SAMPLE_APP_ID, SAMPLE_USER, SAMPLE_WALKTHROUGH_ID } from "./sampleData";
 import { isSampleRunComplete, sampleRun } from "./sampleRun";
+import { cancelLiveRun, liveAvailable, liveContext, runLiveAll } from "./liveRun";
 
 const page = (tab: string) => `/applications/${SAMPLE_APP_ID}/${tab}`;
 const TABLE = css("[data-main-content-area] table");
@@ -19,7 +20,10 @@ export const SAMPLE_WALKTHROUGH: Walkthrough = {
   summary: `Provisions ${SAMPLE_APP.name}, walks every screen of an application, then runs a live sign-in, ID-JAG, tool call and revoke.`,
   level: "Beginner",
   minutes: 8,
-  prepare: provisionSampleApp,
+  prepare: (db) => {
+    cancelLiveRun();
+    provisionSampleApp(db);
+  },
   steps: [
     {
       id: "setup",
@@ -80,13 +84,19 @@ export const SAMPLE_WALKTHROUGH: Walkthrough = {
     {
       id: "test",
       title: "Test: the whole path, live",
-      body: "Run the five steps on this page. The agent signs Sam in, Sam consents, AuthSec issues an ID-JAG for this server, the agent calls a tool, and then its token is revoked.",
+      body: "This part is live: AuthSec's real sign-in and consent screen, a signed ID-JAG, a real MCP tool call and a revoke. The agent signs Sam in, Sam consents, AuthSec issues an ID-JAG for the server, the agent calls a tool, and then its token is revoked.",
       route: page("test"),
       target: css('[data-tour="sample-run"]'),
       task: {
-        hint: "Click Run all (or run each step in turn) in the Sample run panel.",
+        hint: "Click Run on the first step to sign in as Sam in a pop-up, then run the rest. Run all does it without the pop-up.",
         done: isSampleRunComplete,
-        doItForMe: (db) => sampleRun.runAll(db),
+        doItForMe: (db, dispatch) => {
+          if (db.sampleRun?.mode === "simulated" || !liveAvailable()) {
+            sampleRun.runAll(db);
+            return;
+          }
+          void runLiveAll(liveContext(db, dispatch));
+        },
         outcome:
           "create_note succeeded and delete_note was refused, because Editor has no notes:delete. After the revoke, the same agent got a 401 on its very next call.",
       },

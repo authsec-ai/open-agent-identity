@@ -20,6 +20,8 @@ import {
 } from "@/utils/oauthUtils";
 
 import { SampleRunPanel } from "@/features/tutorial/sample-app/SampleRunPanel";
+import { RealRunPanel } from "@/features/tutorial/sample-app/RealRunPanel";
+import { useGetPlaygroundServersQuery } from "@/app/api/playgroundApi";
 import { ShowMeHowButton } from "@/features/tutorial/show-me/ShowMeHow";
 import { clientDemoContext } from "@/features/tutorial/show-me/demoRun";
 import { SAMPLE_APP_ID } from "@/features/tutorial/sample-app/sampleData";
@@ -188,6 +190,9 @@ export default function ApplicationTestPage() {
   );
   const [callbackBusy, setCallbackBusy] = useState(false);
   const tutorialMode = useTutorialMode();
+  // The Playground's sample server gets the guided live run instead of the generic test.
+  const { data: playgroundServers } = useGetPlaygroundServersQuery(undefined, { skip: tutorialMode });
+  const isPlaygroundSample = !tutorialMode && !!playgroundServers?.servers.some((s) => s.sample && s.id === application.id);
   const [validate, { data: validation, isLoading, error }] =
     useValidateResourceServerMutation();
   useEffect(() => {
@@ -480,6 +485,38 @@ export default function ApplicationTestPage() {
     }
   };
 
+  // The tutorial's test app has no endpoint of its own to check: its Test tab
+  // is the live sample run against the Playground's hosted Notes server.
+  if (tutorialMode && application.id === SAMPLE_APP_ID) {
+    return (
+      <div className="space-y-5">
+        <header className="min-w-0 space-y-1">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Test the flow</h2>
+          <p className="text-sm text-muted-foreground">
+            Run the whole path for real: Sam signs in on AuthSec's own pages and consents, AuthSec issues an ID-JAG and a
+            token, the agent calls an MCP tool, and the token is revoked.
+          </p>
+        </header>
+        <SampleRunPanel />
+      </div>
+    );
+  }
+
+  if (isPlaygroundSample) {
+    return (
+      <div className="space-y-5">
+        <header className="min-w-0 space-y-1">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Test the flow</h2>
+          <p className="text-sm text-muted-foreground">
+            The whole path, live: Sam signs in, an admin approves the agent, the agent uses the tools Sam's role allows, and its
+            token is revoked.
+          </p>
+        </header>
+        <RealRunPanel appId={application.id} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -499,8 +536,6 @@ export default function ApplicationTestPage() {
           context={clientDemoContext("VS Code", "nw-vscode-3f1c20", application.name, application.resource_uri)}
         />
       </header>
-
-      {tutorialMode && application.id === SAMPLE_APP_ID ? <SampleRunPanel /> : null}
 
       <Surface
         className={cn(

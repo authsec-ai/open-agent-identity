@@ -47,18 +47,26 @@ export function usePlaygroundSignIn(): PlaygroundSignIn | null {
       }
     };
     window.addEventListener("message", onMessage);
-    // Ask a few times: the chat may still be catching up.
+    // Ask a few times: the opener may still be catching up (a slow page, or
+    // the run still starting). Stop once answered.
+    let answered = false;
     const ask = () => {
+      if (answered) return;
       try {
         opener.postMessage({ type: REQUEST }, window.location.origin);
       } catch {
         /* the opener went away */
       }
     };
+    const onAnswer = (e: MessageEvent) => {
+      if (e.source === opener && (e.data as { type?: string } | null)?.type === ANSWER) answered = true;
+    };
+    window.addEventListener("message", onAnswer);
     ask();
-    const timers = [600, 1500, 3000].map((ms) => window.setTimeout(ask, ms));
+    const timers = [600, 1500, 3000, 5000, 8000, 12000].map((ms) => window.setTimeout(ask, ms));
     return () => {
       window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", onAnswer);
       timers.forEach((t) => window.clearTimeout(t));
     };
   }, []);
