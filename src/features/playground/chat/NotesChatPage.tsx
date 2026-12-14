@@ -318,12 +318,12 @@ function ServerRow({ server, person, personName, agent }: { server: PlaygroundSe
         </label>
       </div>
       {!used && server.ready ? (
-        <p className="mt-1 text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           The assistant doesn't use {server.name} for {personName}. Tick <span className="font-medium">use</span> to let it
           {agent.run ? " (no new sign-in needed)." : "."}
         </p>
       ) : !server.ready ? (
-        <p className="mt-1 text-muted-foreground">Still being set up in Applications.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Still being set up in Applications.</p>
       ) : (
         <>
           <div className="mt-1.5 grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
@@ -401,13 +401,18 @@ function AuthSecPanel({
   personName,
   servers,
   agent,
+  email,
+  password,
 }: {
   person: PlaygroundPersonKey;
   personName: string;
   servers: PlaygroundServer[];
   agent: Agent;
+  email: string;
+  password: string;
 }) {
   const run = agent.run;
+  const signingIn = agent.connection === "none" || agent.connection === "connecting" || agent.connection === "waiting";
   const anyToken = Object.values(run?.servers ?? {}).some((s) => s.has_token && s.steps.revoke?.status !== "done");
   const end = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -428,21 +433,25 @@ function AuthSecPanel({
         </p>
         <p className="mt-1 text-[11px] text-muted-foreground">
           Every MCP server in Applications. Tick <span className="font-medium">use</span> for the ones the assistant may use; each gets its
-          own token.
+          own token.{signingIn && ` Then sign in as ${personName} below.`}
         </p>
         <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
           {servers.map((s) => (
             <ServerRow key={s.id} server={s} person={person} personName={personName} agent={agent} />
           ))}
         </ul>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!anyToken || agent.busy} onClick={() => void agent.revoke()}>
-            <KeyRound className="size-3.5" /> Revoke tokens
-          </Button>
-          <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!run || agent.busy} onClick={agent.disconnect}>
-            Disconnect
-          </Button>
-        </div>
+        {signingIn ? (
+          <SignInBox name={personName} email={email} password={password} agent={agent} />
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!anyToken || agent.busy} onClick={() => void agent.revoke()}>
+              <KeyRound className="size-3.5" /> Revoke tokens
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!run || agent.busy} onClick={agent.disconnect}>
+              Disconnect
+            </Button>
+          </div>
+        )}
       </div>
       <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {agent.events.length === 0 && (
@@ -472,81 +481,42 @@ function Credential({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ConnectCard({
-  name,
-  email,
-  password,
-  servers,
-  agent,
-}: {
-  name: string;
-  email: string;
-  password: string;
-  servers: PlaygroundServer[];
-  agent: Agent;
-}) {
+/** Sign-in for the person, in the panel under the server list (where the servers are ticked). */
+function SignInBox({ name, email, password, agent }: { name: string; email: string; password: string; agent: Agent }) {
   const working = agent.connection === "connecting" || agent.connection === "waiting";
   return (
-    <div className="mx-auto max-w-md rounded-lg border bg-background p-4 text-sm shadow-sm">
-      <p className="flex items-center gap-2 font-semibold">
-        <LogIn className="size-4 text-primary" /> Connect {name}'s apps
+    <div className="mt-2 space-y-2 rounded-md border bg-muted/30 p-2.5 text-xs">
+      <p className="flex items-center gap-1.5 text-xs font-medium">
+        <LogIn className="size-3.5 text-primary" /> Sign in as {name}
       </p>
-      <p className="mt-1 text-muted-foreground">
-        The assistant needs access to {name}'s MCP servers ({servers.map((s) => s.name).join(", ") || "none yet"}). It sends {name} to
-        AuthSec's real sign-in, in a pop-up: sign in, then allow the assistant on the consent screen. The assistant never sees the
-        password; it gets tokens from AuthSec instead.
+      <p className="text-xs text-muted-foreground">
+        AuthSec's real sign-in opens in a pop-up. After the password, its{" "}
+        <span className="font-medium text-foreground">consent screen</span> asks {name} what the assistant may do and for how long. The
+        assistant never sees the password; it gets a token per ticked server instead.
       </p>
-      <div className="mt-3 rounded-md border p-2.5">
-        <p className="text-xs font-medium">Which MCP servers may the assistant use for {name}?</p>
-        <ul className="mt-1.5 space-y-1">
-          {servers.map((s) => (
-            <li key={s.id}>
-              <label className={cn("flex items-center gap-2 text-sm", s.ready ? "cursor-pointer" : "opacity-60")}>
-                <Checkbox
-                  checked={agent.chosen.includes(s.id)}
-                  disabled={!s.ready || working || agent.connection === "waiting"}
-                  onCheckedChange={(v) => void agent.chooseServer(s.id, v === true)}
-                />
-                <span>{s.name}</span>
-                {!s.ready && <span className="text-xs text-muted-foreground">(still being set up)</span>}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
-          {name} signs in once; the agent then gets a separate token only for the servers ticked here. You can change this later in the
-          panel.
-        </p>
-      </div>
-      <p className="mt-2 text-muted-foreground">
-        After the password, AuthSec's <span className="font-medium text-foreground">consent screen</span> asks {name} what the assistant may
-        do and for how long. Tick what to allow, pick a length, and press <span className="font-medium text-foreground">Allow selected</span>.
-        The panel shows what {name} chose.
-      </p>
-      <div className="mt-3 space-y-1.5 rounded-md border bg-muted/30 p-2.5">
-        <p className="text-xs font-medium">{name}'s test sign-in</p>
+      <div className="space-y-1.5">
         <Credential label="Email" value={email} />
         <Credential label="Password" value={password} />
       </div>
       {agent.connection === "waiting" ? (
-        <div className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-2.5">
-          <p>
+        <div className="rounded-md border border-primary/30 bg-primary/5 p-2">
+          <p className="text-xs">
             Sign in as {name} in the pop-up (its <span className="font-medium">Fill {name}'s test sign-in</span> button fills it in), then
             allow the assistant. This page carries on when you're done.
           </p>
           {agent.signInUrl && (
-            <button type="button" onClick={agent.reopenSignIn} className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+            <button type="button" onClick={agent.reopenSignIn} className="mt-1 inline-flex items-center gap-1 text-primary hover:underline">
               <ExternalLink className="size-3" /> Pop-up blocked or closed? Open it again
             </button>
           )}
         </div>
       ) : (
-        <div className="mt-3 flex items-center gap-3">
-          <Button onClick={() => void agent.connect(false)} disabled={working || agent.chosen.length === 0}>
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => void agent.connect(false)} disabled={working || agent.chosen.length === 0}>
             {working ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
             {working ? "Connecting…" : `Sign in as ${name}`}
           </Button>
-          {agent.chosen.length === 0 && <span className="text-xs text-muted-foreground">Choose at least one server first.</span>}
+          {agent.chosen.length === 0 && <span className="text-muted-foreground">Tick at least one server above first.</span>}
         </div>
       )}
     </div>
@@ -666,13 +636,12 @@ export function Chat({ state }: { state: PlaygroundState }) {
             <ChatLine key={item.id} item={item} name={name} />
           ))}
           {(agent.connection === "none" || agent.connection === "connecting" || agent.connection === "waiting") && (
-            <ConnectCard
-              name={name}
-              email={state.people.find((x) => x.person === person)?.email ?? ""}
-              password={state.people.find((x) => x.person === person)?.password ?? ""}
-              servers={servers}
-              agent={agent}
-            />
+            <p className="mx-auto flex max-w-md items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              <LogIn className="size-4 shrink-0 text-primary" />
+              {agent.connection === "waiting"
+                ? `Finish ${name}'s sign-in in the pop-up. The panel on the right carries on when you're done.`
+                : `To start, tick the MCP servers the assistant may use in the panel on the right, then sign in as ${name} there.`}
+            </p>
           )}
           {agent.run && <ApprovalGuide servers={servers} agent={agent} />}
           {agent.connection === "blocked" && !awaitingApproval && (
@@ -746,7 +715,7 @@ export function Chat({ state }: { state: PlaygroundState }) {
         </div>
       </section>
 
-      <AuthSecPanel person={person} personName={name} servers={servers} agent={agent} />
+      <AuthSecPanel person={person} personName={name} servers={servers} agent={agent} email={me?.email ?? ""} password={me?.password ?? ""} />
     </div>
   );
 }
