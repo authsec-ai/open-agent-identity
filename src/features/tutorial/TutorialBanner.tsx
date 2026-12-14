@@ -6,7 +6,6 @@ import { useSetTutorialMode, useTutorialMode } from "@/hooks/useTutorialMode";
 import { resetDemoDb } from "./demo/state";
 import { useTutorialLiveFeed } from "./liveFeed";
 import { walk } from "./walkthroughs/model";
-import { WalkthroughCoach } from "./walkthroughs/WalkthroughCoach";
 import { WalkthroughMenu } from "./walkthroughs/WalkthroughMenu";
 
 const bannerButton =
@@ -53,7 +52,6 @@ export function TutorialBanner() {
           Exit
         </button>
       </div>
-      <WalkthroughCoach />
     </>
   );
 }

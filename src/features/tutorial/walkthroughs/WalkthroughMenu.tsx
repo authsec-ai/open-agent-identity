@@ -25,7 +25,7 @@ export function WalkthroughMenu({ className }: { className?: string }) {
           Guided stories through the demo workspace. You do each step yourself; pause or leave any time.
         </p>
         <ul className="space-y-1">
-          {WALKTHROUGHS.map((w) => {
+          {WALKTHROUGHS.filter((w) => !w.real).map((w) => {
             const running = s.activeId === w.id && !s.finished;
             const done = s.completed.includes(w.id);
             return (

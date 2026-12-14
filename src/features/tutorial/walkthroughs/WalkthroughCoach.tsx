@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { useTutorialMode } from "@/hooks/useTutorialMode";
 import { demoVersion, getDemoDb, notifyDemoChange, subscribeDemo } from "../demo/state";
 import { refreshDemoQueries } from "../refresh";
-import { APP_TAB, APP_TAB_PAGE, isAppTabRoute, useWalkState, walk } from "./model";
+import { realTourVersion, subscribeRealTour } from "../sample-app/realTour";
+import { APP_TAB, APP_TAB_PAGE, isAppTabRoute, routeOf, useWalkState, walk } from "./model";
 import { WALKTHROUGHS } from "./scenarios";
 import { startWalkthrough } from "./start";
 
@@ -262,18 +263,23 @@ export function WalkthroughCoach() {
   const { pathname } = useLocation();
   const dispatch = useAppDispatch();
   useSyncExternalStore(subscribeDemo, demoVersion);
+  // A real tour's tasks read the live run, so the card follows it too.
+  useSyncExternalStore(subscribeRealTour, realTourVersion);
 
   const wt = WALKTHROUGHS.find((w) => w.id === s.activeId);
   const step = wt && !s.finished ? wt.steps[s.step] : undefined;
   const stepKey = wt && step ? `${wt.id}:${step.id}` : "";
+  const route = step ? routeOf(step) : undefined;
+  // Demo tours run in Tutorial mode; a real tour runs only outside it.
+  const shown = !!wt && (wt.real ? !tutorial : tutorial);
 
   useEffect(() => {
-    if (!tutorial || !step || s.paused || s.routedFor === stepKey) return;
+    if (!shown || !step || s.paused || s.routedFor === stepKey) return;
     walk.markRouted(stepKey);
-    if (step.route && pathname !== step.route) navigate(step.route);
-  }, [tutorial, step, stepKey, s.paused, s.routedFor, pathname, navigate]);
+    if (route && pathname !== route) navigate(route);
+  }, [shown, step, route, stepKey, s.paused, s.routedFor, pathname, navigate]);
 
-  if (!tutorial || !wt) return null;
+  if (!shown || !wt) return null;
 
   if (s.paused) {
     return (
@@ -326,10 +332,11 @@ export function WalkthroughCoach() {
   const db = getDemoDb();
   const taskDone = step.task ? step.task.done(db) : true;
   const last = s.step === wt.steps.length - 1;
-  const onWrongPage = step.route && pathname !== step.route;
+  const onWrongPage = route && pathname !== route;
+  const note = step.note?.() ?? null;
 
   const doItForMe = () => {
-    step.task?.doItForMe?.(db);
+    step.task?.doItForMe?.(db, dispatch);
     notifyDemoChange();
     refreshDemoQueries(dispatch);
   };
@@ -338,7 +345,7 @@ export function WalkthroughCoach() {
 
   return (
     <>
-      {step.target ? <Highlight find={step.target} onAppTab={isAppTabRoute(step.route)} stepKey={stepKey} onRect={setTargetRect} /> : null}
+      {step.target ? <Highlight find={step.target} onAppTab={isAppTabRoute(route)} stepKey={stepKey} onRect={setTargetRect} /> : null}
       {/* With nothing to frame (or the target not on screen yet), dim the whole page so the coach card stays readable. */}
       {!step.target || !targetRect ? (
         <div aria-hidden className="pointer-events-none fixed inset-0 z-[35] bg-[rgb(15_23_42/0.55)] transition-opacity duration-300" />
@@ -380,6 +387,16 @@ export function WalkthroughCoach() {
 
         <h3 className="mt-3 text-[15px] font-semibold">{step.title}</h3>
         <p className="mt-1.5 text-[13px] leading-5 text-(--color-text-muted)">{step.body}</p>
+        {note ? (
+          <p
+            className={cn(
+              "mt-2 rounded-md px-2.5 py-1.5 text-[12px] leading-[18px]",
+              note.tone === "error" ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200" : "bg-(--color-primary-soft) text-(--color-primary-text)",
+            )}
+          >
+            {note.text}
+          </p>
+        ) : null}
 
         {step.task ? (
           <div className={cn("mt-3 rounded-lg border p-3 text-[13px] leading-5 transition-colors duration-300", taskDone ? "border-(--color-success)/40 bg-(--color-success)/10" : "border-(--color-primary-soft-strong) bg-(--color-primary-soft)")}>
@@ -399,7 +416,7 @@ export function WalkthroughCoach() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 pl-6">
                   {onWrongPage ? (
-                    <button type="button" onClick={() => navigate(step.route!)} className="text-[12px] font-medium text-(--color-primary) hover:underline">
+                    <button type="button" onClick={() => navigate(route!)} className="text-[12px] font-medium text-(--color-primary) hover:underline">
                       Take me there
                     </button>
                   ) : null}
@@ -413,7 +430,7 @@ export function WalkthroughCoach() {
             )}
           </div>
         ) : onWrongPage ? (
-          <button type="button" onClick={() => navigate(step.route!)} className="mt-2 text-[12px] font-medium text-(--color-primary) hover:underline">
+          <button type="button" onClick={() => navigate(route!)} className="mt-2 text-[12px] font-medium text-(--color-primary) hover:underline">
             Take me back to this step's page
           </button>
         ) : null}

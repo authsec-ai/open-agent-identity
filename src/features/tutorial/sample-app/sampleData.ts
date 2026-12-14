@@ -88,6 +88,14 @@ export interface SampleAccessToken {
 }
 
 export interface SampleRunState {
+  /**
+   * live: the steps run for real against the Playground backend (AuthSec's own
+   * sign-in, ID-JAG, token, Notes MCP server) and their results are copied here.
+   * simulated: everything happens in the browser. Unset until the first step.
+   */
+  mode?: "live" | "simulated";
+  /** The Playground run behind a live run. */
+  liveRunId?: string;
   completed: SampleStepId[];
   idToken?: Record<string, unknown>;
   consentId?: string;

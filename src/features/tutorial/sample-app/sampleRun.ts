@@ -29,6 +29,8 @@ function b64url(value: unknown): string {
 
 function run(db: DemoDb): SampleRunState {
   if (!db.sampleRun) db.sampleRun = initialSampleRun(new Date().toISOString());
+  if (db.sampleRun.mode === "live") throw new Error("This run is live: reset it to run the simulated one.");
+  db.sampleRun.mode = "simulated";
   return db.sampleRun;
 }
 
